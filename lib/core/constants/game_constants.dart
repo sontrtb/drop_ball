@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+
+/// Central configuration and tuning parameters for DROP BALL.
+abstract final class GameConstants {
+  // Overlay identifiers
+  static const String homeOverlay = 'HomeOverlay';
+  static const String hudOverlay = 'HudOverlay';
+  static const String pauseOverlay = 'PauseOverlay';
+  static const String gameOverOverlay = 'GameOverOverlay';
+
+  // Lives system
+  static const int initialLives = 3;
+  static const int maxLives = 5;
+
+  // Ball physics
+  static const double ballRadius = 9.0;
+  static const double gravity = 1080.0;
+  static const double bounceVelocity = -340.0;
+  static const double bounceRestitution = 0.48;
+  static const double maxBounceAmplitude = 190.0;
+  static const double minBounceAmplitude = 50.0;
+  static const double maxFallSpeed = 650.0;
+  static const double horizontalSpeed = 440.0;
+  static const double respawnInvulnerabilityDuration = 1.4;
+
+  // Platform & scrolling speeds
+  static const double initialScrollSpeed = 110.0;
+  static const double maxScrollSpeed = 340.0;
+  static const double scrollAccelerationPerSecond = 1.5;
+  static const double platformHeight = 10.0;
+  static const double verticalPlatformSpacing = 92.0;
+  static const double minPlatformWidthRatio = 0.17;
+  static const double maxPlatformWidthRatio = 0.30;
+
+  // Ceiling & bottom boundaries
+  static const double ceilingHeight = 58.0;
+  static const double controlZoneHeight = 130.0;
+
+  // Hazard generation
+  static const double baseHazardChance = 0.16;
+  static const double maxHazardChance = 0.34;
+  static const int maxConsecutiveHazards = 2;
+
+  // Item system
+  static const double itemSpawnChance = 0.22;
+  static const double itemRadius = 10.0;
+  static const double slowMotionMultiplier = 0.52;
+  static const double slowMotionDuration = 6.0;
+  static const double armorDuration = 6.0;
+
+  // Minimalist modern color palette
+  static const Color backgroundTop = Color(0xFF0F172A);
+  static const Color backgroundBottom = Color(0xFF1E293B);
+  static const Color gridLineColor = Color(0x1494A3B8);
+
+  static const Color ballColor = Color(0xFF38BDF8);
+  static const Color ballGlowColor = Color(0x6638BDF8);
+
+  static const Color normalPlatformColor = Color(0xFFE2E8F0);
+  static const Color normalPlatformAccent = Color(0xFF94A3B8);
+
+  static const Color hazardPlatformColor = Color(0xFFF43F5E);
+  static const Color hazardSpikeColor = Color(0xFFFB7185);
+
+  static const Color heartItemColor = Color(0xFFEC4899);
+  static const Color slowMoItemColor = Color(0xFFA855F7);
+  static const Color armorItemColor = Color(0xFFF59E0B);
+}
