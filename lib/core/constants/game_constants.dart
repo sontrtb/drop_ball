@@ -13,6 +13,7 @@ abstract final class GameConstants {
 
   // Audio asset filenames (relative to assets/audios/)
   static const String ballTapSound = 'ball-tap.wav';
+  static const String skillPickupSound = 'skill-pickup.wav';
   static const String winSound = 'win.wav';
 
   // Icon asset paths

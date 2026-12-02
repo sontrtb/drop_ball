@@ -28,6 +28,7 @@ class SoundService {
       FlameAudio.audioCache.prefix = 'assets/audios/';
       await FlameAudio.audioCache.loadAll([
         GameConstants.ballTapSound,
+        GameConstants.skillPickupSound,
         GameConstants.winSound,
       ]);
     } catch (_) {
@@ -74,6 +75,7 @@ class SoundService {
   void playPickup() {
     if (!isSoundEnabled) return;
     HapticFeedback.mediumImpact();
+    _playSfx(GameConstants.skillPickupSound, volume: 0.9);
   }
 
   void playWin() {

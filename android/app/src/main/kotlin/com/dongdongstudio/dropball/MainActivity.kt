@@ -1,4 +1,4 @@
-package com.example.drop_ball
+package com.dongdongstudio.dropball
 
 import io.flutter.embedding.android.FlutterActivity
 
