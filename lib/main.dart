@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/constants/game_constants.dart';
+import 'core/services/ad_service.dart';
 import 'core/services/sound_service.dart';
 import 'core/services/storage_service.dart';
 import 'game/drop_ball_game.dart';
@@ -29,11 +32,14 @@ Future<void> main() async {
   await storageService.init();
   final soundService = SoundService(storageService);
   await soundService.init();
+  final adService = AdService();
+  unawaited(adService.init());
 
   runApp(
     DropBallApp(
       storageService: storageService,
       soundService: soundService,
+      adService: adService,
     ),
   );
 }
@@ -43,10 +49,12 @@ class DropBallApp extends StatefulWidget {
     super.key,
     required this.storageService,
     required this.soundService,
+    this.adService,
   });
 
   final StorageService storageService;
   final SoundService soundService;
+  final AdService? adService;
 
   @override
   State<DropBallApp> createState() => _DropBallAppState();
@@ -61,7 +69,14 @@ class _DropBallAppState extends State<DropBallApp> {
     _game = DropBallGame(
       storageService: widget.storageService,
       soundService: widget.soundService,
+      adService: widget.adService,
     );
+  }
+
+  @override
+  void dispose() {
+    widget.adService?.dispose();
+    super.dispose();
   }
 
   @override

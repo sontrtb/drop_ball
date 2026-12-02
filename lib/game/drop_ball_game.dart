@@ -4,6 +4,7 @@ import 'package:flame/game.dart';
 import 'package:flutter/material.dart' show Color, IconData, Icons, ValueNotifier;
 
 import '../core/constants/game_constants.dart';
+import '../core/services/ad_service.dart';
 import '../core/services/sound_service.dart';
 import '../core/services/storage_service.dart';
 import 'components/background_grid_component.dart';
@@ -39,14 +40,17 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   DropBallGame({
     required this.storageService,
     required this.soundService,
+    AdService? adService,
     ItemRegistry? itemRegistry,
     Random? random,
-  }) : itemRegistry = itemRegistry ?? ItemRegistry(),
+  }) : adService = adService ?? AdService(),
+       itemRegistry = itemRegistry ?? ItemRegistry(),
        _random = random ?? Random(),
        bestScoreNotifier = ValueNotifier<int>(storageService.getBestScore());
 
   final StorageService storageService;
   final SoundService soundService;
+  final AdService adService;
   final ItemRegistry itemRegistry;
   final Random _random;
 
@@ -164,6 +168,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   /// Starts or restarts a gameplay session.
   void startGame() {
     soundService.playButton();
+    adService.loadInterstitialAd();
 
     scoreNotifier.value = 0;
     livesNotifier.value = GameConstants.initialLives;
@@ -742,5 +747,6 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     );
 
     await storageService.saveBestScoreIfHigher(finalScore);
+    await adService.showInterstitialAd();
   }
 }

@@ -1,4 +1,5 @@
 import 'package:drop_ball/core/constants/game_constants.dart';
+import 'package:drop_ball/core/services/ad_service.dart';
 import 'package:drop_ball/core/services/sound_service.dart';
 import 'package:drop_ball/core/services/storage_service.dart';
 import 'package:drop_ball/game/components/items/item_component.dart';
@@ -13,6 +14,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _FakeAdService extends AdService {
+  int loadCalls = 0;
+  int showCalls = 0;
+
+  @override
+  void loadInterstitialAd() {
+    loadCalls++;
+  }
+
+  @override
+  Future<void> showInterstitialAd({VoidCallback? onAdDismissed}) async {
+    showCalls++;
+    onAdDismissed?.call();
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -22,7 +39,12 @@ void main() {
     final storage = StorageService();
     await storage.init();
     final sound = SoundService(storage);
-    final game = DropBallGame(storageService: storage, soundService: sound);
+    final adService = _FakeAdService();
+    final game = DropBallGame(
+      storageService: storage,
+      soundService: sound,
+      adService: adService,
+    );
 
     game.onGameResize(Vector2(400, 800));
     await game.onLoad();
@@ -89,19 +111,27 @@ void main() {
     game.incrementScore(12);
     expect(game.scoreNotifier.value, 12);
 
-    // Lose all 5 lives -> Game Over
+    // Lose all 5 lives -> Game Over & Interstitial Ad shown
     for (var i = 0; i < 5; i++) {
       game.handleBallOutOfBounds();
     }
+    await Future<void>.delayed(Duration.zero);
     expect(game.livesNotifier.value, 0);
     expect(game.state, GameState.gameOver);
+    expect(adService.loadCalls, greaterThanOrEqualTo(1));
+    expect(adService.showCalls, 1);
   });
 
   test('New power-ups: Double Score, Bonus Gem, Safety Net, Purify, Magnet, Swift, and Heart canSpawn', () async {
     final storage = StorageService();
     await storage.init();
     final sound = SoundService(storage);
-    final game = DropBallGame(storageService: storage, soundService: sound);
+    final adService = _FakeAdService();
+    final game = DropBallGame(
+      storageService: storage,
+      soundService: sound,
+      adService: adService,
+    );
 
     game.onGameResize(Vector2(400, 800));
     await game.onLoad();
