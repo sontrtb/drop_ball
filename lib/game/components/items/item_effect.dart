@@ -13,6 +13,13 @@ abstract class GameItemEffect {
   String get id;
   String get label;
   Color get primaryColor;
+
+  /// Full Flutter asset path for this booster's image (e.g. `assets/images/items/heart.png`).
+  String get imageAsset;
+
+  /// Relative path under `assets/images/` used by Flame's image cache.
+  String get flameImagePath => imageAsset.replaceFirst('assets/images/', '');
+
   double get spawnWeight => 1.0;
 
   /// Whether this item is eligible to spawn in the current game state.
@@ -20,9 +27,6 @@ abstract class GameItemEffect {
 
   /// Applies the item's gameplay effect when collected by the ball.
   void apply(DropBallGame game);
-
-  /// Renders the custom vector icon inside the item orb of [radius].
-  void renderIcon(Canvas canvas, double radius);
 }
 
 /// Restores +1 life, capped at [GameConstants.maxLives] (5).
@@ -40,6 +44,9 @@ class HeartItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.heartItemColor;
 
   @override
+  String get imageAsset => GameConstants.heartItemImage;
+
+  @override
   double get spawnWeight => 1.0;
 
   @override
@@ -49,21 +56,6 @@ class HeartItemEffect extends GameItemEffect {
   @override
   void apply(DropBallGame game) {
     game.gainLife(1);
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final s = radius * 0.55;
-    final path = Path()
-      ..moveTo(0, s * 0.75)
-      ..cubicTo(-s * 1.35, -s * 0.1, -s * 0.7, -s * 1.05, 0, -s * 0.35)
-      ..cubicTo(s * 0.7, -s * 1.05, s * 1.35, -s * 0.1, 0, s * 0.75)
-      ..close();
-
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, paint);
   }
 }
 
@@ -81,25 +73,14 @@ class SlowMotionItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.slowMoItemColor;
 
   @override
+  String get imageAsset => GameConstants.slowMoItemImage;
+
+  @override
   double get spawnWeight => 1.1;
 
   @override
   void apply(DropBallGame game) {
     game.activateSlowMotion(GameConstants.slowMotionDuration);
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final r = radius * 0.48;
-    final strokePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawCircle(Offset.zero, r, strokePaint);
-    canvas.drawLine(Offset.zero, Offset(0, -r * 0.6), strokePaint);
-    canvas.drawLine(Offset.zero, Offset(r * 0.5, r * 0.2), strokePaint);
   }
 }
 
@@ -117,29 +98,14 @@ class ArmorItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.armorItemColor;
 
   @override
+  String get imageAsset => GameConstants.armorItemImage;
+
+  @override
   double get spawnWeight => 1.0;
 
   @override
   void apply(DropBallGame game) {
     game.activateArmor(GameConstants.armorDuration);
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final s = radius * 0.52;
-    final path = Path()
-      ..moveTo(0, -s * 0.95)
-      ..lineTo(s * 0.85, -s * 0.55)
-      ..lineTo(s * 0.85, s * 0.05)
-      ..quadraticBezierTo(s * 0.85, s * 0.72, 0, s * 1.05)
-      ..quadraticBezierTo(-s * 0.85, s * 0.72, -s * 0.85, s * 0.05)
-      ..lineTo(-s * 0.85, -s * 0.55)
-      ..close();
-
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, paint);
   }
 }
 
@@ -157,33 +123,14 @@ class DoubleScoreItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.doubleScoreItemColor;
 
   @override
+  String get imageAsset => GameConstants.doubleScoreItemImage;
+
+  @override
   double get spawnWeight => 1.0;
 
   @override
   void apply(DropBallGame game) {
     game.activateDoubleScore(GameConstants.doubleScoreDuration);
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: '2X',
-        style: TextStyle(
-          fontFamily: GameConstants.fontFamily,
-          color: Colors.white,
-          fontSize: radius * 0.9,
-          fontWeight: FontWeight.w900,
-          height: 1.0,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    painter.paint(
-      canvas,
-      Offset(-painter.width / 2, -painter.height / 2),
-    );
   }
 }
 
@@ -201,27 +148,14 @@ class BonusGemItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.bonusGemItemColor;
 
   @override
+  String get imageAsset => GameConstants.bonusGemItemImage;
+
+  @override
   double get spawnWeight => 0.85;
 
   @override
   void apply(DropBallGame game) {
     game.collectBonusGem();
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final s = radius * 0.55;
-    final path = Path()
-      ..moveTo(0, -s * 0.95)
-      ..lineTo(s * 0.8, 0)
-      ..lineTo(0, s * 0.95)
-      ..lineTo(-s * 0.8, 0)
-      ..close();
-
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, paint);
   }
 }
 
@@ -240,6 +174,9 @@ class SafetyNetItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.safetyNetItemColor;
 
   @override
+  String get imageAsset => GameConstants.safetyNetItemImage;
+
+  @override
   double get spawnWeight => 0.8;
 
   @override
@@ -248,29 +185,6 @@ class SafetyNetItemEffect extends GameItemEffect {
   @override
   void apply(DropBallGame game) {
     game.activateSafetyNet();
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final s = radius * 0.52;
-    final strokePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Upward bounce chevron above a horizontal net bar
-    final chevron = Path()
-      ..moveTo(-s * 0.55, -s * 0.05)
-      ..lineTo(0, -s * 0.65)
-      ..lineTo(s * 0.55, -s * 0.05);
-    canvas.drawPath(chevron, strokePaint);
-    canvas.drawLine(
-      Offset(-s * 0.8, s * 0.55),
-      Offset(s * 0.8, s * 0.55),
-      strokePaint,
-    );
   }
 }
 
@@ -288,6 +202,9 @@ class PurifyItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.purifyItemColor;
 
   @override
+  String get imageAsset => GameConstants.purifyItemImage;
+
+  @override
   double get spawnWeight => 0.85;
 
   @override
@@ -296,24 +213,6 @@ class PurifyItemEffect extends GameItemEffect {
   @override
   void apply(DropBallGame game) {
     game.purifyHazardPlatforms();
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final s = radius * 0.58;
-    // 4-point star sparkle
-    final path = Path()
-      ..moveTo(0, -s)
-      ..quadraticBezierTo(0, 0, s, 0)
-      ..quadraticBezierTo(0, 0, 0, s)
-      ..quadraticBezierTo(0, 0, -s, 0)
-      ..quadraticBezierTo(0, 0, 0, -s)
-      ..close();
-
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, paint);
   }
 }
 
@@ -331,33 +230,14 @@ class MagnetItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.magnetItemColor;
 
   @override
+  String get imageAsset => GameConstants.magnetItemImage;
+
+  @override
   double get spawnWeight => 0.95;
 
   @override
   void apply(DropBallGame game) {
     game.activateMagnet(GameConstants.magnetDuration);
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final s = radius * 0.48;
-    final strokePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round;
-
-    // U-shaped magnet
-    final path = Path()
-      ..moveTo(-s * 0.72, -s * 0.65)
-      ..lineTo(-s * 0.72, s * 0.1)
-      ..arcToPoint(
-        Offset(s * 0.72, s * 0.1),
-        radius: Radius.circular(s * 0.72),
-        clockwise: false,
-      )
-      ..lineTo(s * 0.72, -s * 0.65);
-    canvas.drawPath(path, strokePaint);
   }
 }
 
@@ -375,30 +255,14 @@ class SwiftItemEffect extends GameItemEffect {
   Color get primaryColor => GameConstants.swiftItemColor;
 
   @override
+  String get imageAsset => GameConstants.swiftItemImage;
+
+  @override
   double get spawnWeight => 0.95;
 
   @override
   void apply(DropBallGame game) {
     game.activateSwift(GameConstants.swiftDuration);
-  }
-
-  @override
-  void renderIcon(Canvas canvas, double radius) {
-    final s = radius * 0.56;
-    // Lightning bolt
-    final path = Path()
-      ..moveTo(s * 0.18, -s * 0.95)
-      ..lineTo(-s * 0.62, s * 0.08)
-      ..lineTo(-s * 0.05, s * 0.08)
-      ..lineTo(-s * 0.22, s * 0.95)
-      ..lineTo(s * 0.62, -s * 0.1)
-      ..lineTo(s * 0.05, -s * 0.1)
-      ..close();
-
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, paint);
   }
 }
 

@@ -106,7 +106,8 @@ class _HudOverlayState extends State<HudOverlay> {
                             children: [
                               for (final effect in effects)
                                 EffectProgressBadge(
-                                  icon: effect.icon,
+                                  key: Key('effect_badge_${effect.id}'),
+                                  imageAsset: effect.imageAsset,
                                   color: effect.color,
                                   progress: effect.progress,
                                   isOneShot: effect.isOneShot,

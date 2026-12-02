@@ -263,8 +263,8 @@ void main() {
     expect(find.byKey(const Key('pause_button')), findsOneWidget);
 
     // Activate multiple effects simultaneously -> no layout overflow
-    expect(find.byIcon(Icons.timelapse_rounded), findsNothing);
-    expect(find.byIcon(Icons.shield_rounded), findsNothing);
+    expect(find.byKey(const Key('effect_badge_slow_motion')), findsNothing);
+    expect(find.byKey(const Key('effect_badge_armor')), findsNothing);
 
     final hudWidget = tester.widget<HudOverlay>(find.byType(HudOverlay));
     hudWidget.game.activateSlowMotion(GameConstants.slowMotionDuration);
@@ -275,12 +275,12 @@ void main() {
     hudWidget.game.activateSafetyNet();
     await tester.pump();
 
-    expect(find.byIcon(Icons.timelapse_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.shield_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.looks_two_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.podcasts_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.bolt_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.keyboard_double_arrow_up_rounded), findsOneWidget);
+    expect(find.byKey(const Key('effect_badge_slow_motion')), findsOneWidget);
+    expect(find.byKey(const Key('effect_badge_armor')), findsOneWidget);
+    expect(find.byKey(const Key('effect_badge_double_score')), findsOneWidget);
+    expect(find.byKey(const Key('effect_badge_magnet')), findsOneWidget);
+    expect(find.byKey(const Key('effect_badge_swift')), findsOneWidget);
+    expect(find.byKey(const Key('effect_badge_safety_net')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Hold left control zone while Game Over occurs -> must not throw setState after dispose

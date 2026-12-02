@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:ui' show AppLifecycleState;
 import 'package:flame/game.dart';
-import 'package:flutter/material.dart' show Color, IconData, Icons, ValueNotifier;
+import 'package:flutter/material.dart' show Color, ValueNotifier;
 
 import '../core/constants/game_constants.dart';
 import '../core/services/ad_service.dart';
@@ -22,14 +22,14 @@ enum GameState { menu, playing, paused, gameOver }
 class ActiveEffectStatus {
   const ActiveEffectStatus({
     required this.id,
-    required this.icon,
+    required this.imageAsset,
     required this.color,
     required this.progress,
     this.isOneShot = false,
   });
 
   final String id;
-  final IconData icon;
+  final String imageAsset;
   final Color color;
   final double progress;
   final bool isOneShot;
@@ -130,6 +130,15 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   @override
   Future<void> onLoad() async {
     await super.onLoad();
+
+    // Preload booster item images so spawning has no frame hitch.
+    for (final effect in itemRegistry.effects) {
+      try {
+        await images.load(effect.flameImagePath);
+      } catch (_) {
+        // Ignore in headless unit tests without an active asset bundle.
+      }
+    }
 
     add(BackgroundGridComponent());
     ceilingHazard = CeilingHazardComponent();
@@ -580,7 +589,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       active.add(
         ActiveEffectStatus(
           id: 'slow_motion',
-          icon: Icons.timelapse_rounded,
+          imageAsset: GameConstants.slowMoItemImage,
           color: GameConstants.slowMoItemColor,
           progress: _slowMoTimer / GameConstants.slowMotionDuration,
         ),
@@ -590,7 +599,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       active.add(
         ActiveEffectStatus(
           id: 'armor',
-          icon: Icons.shield_rounded,
+          imageAsset: GameConstants.armorItemImage,
           color: GameConstants.armorItemColor,
           progress: _armorTimer / GameConstants.armorDuration,
         ),
@@ -600,7 +609,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       active.add(
         ActiveEffectStatus(
           id: 'double_score',
-          icon: Icons.looks_two_rounded,
+          imageAsset: GameConstants.doubleScoreItemImage,
           color: GameConstants.doubleScoreItemColor,
           progress: _doubleScoreTimer / GameConstants.doubleScoreDuration,
         ),
@@ -610,7 +619,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       active.add(
         ActiveEffectStatus(
           id: 'magnet',
-          icon: Icons.podcasts_rounded,
+          imageAsset: GameConstants.magnetItemImage,
           color: GameConstants.magnetItemColor,
           progress: _magnetTimer / GameConstants.magnetDuration,
         ),
@@ -620,7 +629,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       active.add(
         ActiveEffectStatus(
           id: 'swift',
-          icon: Icons.bolt_rounded,
+          imageAsset: GameConstants.swiftItemImage,
           color: GameConstants.swiftItemColor,
           progress: _swiftTimer / GameConstants.swiftDuration,
         ),
@@ -630,7 +639,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       active.add(
         const ActiveEffectStatus(
           id: 'safety_net',
-          icon: Icons.keyboard_double_arrow_up_rounded,
+          imageAsset: GameConstants.safetyNetItemImage,
           color: GameConstants.safetyNetItemColor,
           progress: 1.0,
           isOneShot: true,

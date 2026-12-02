@@ -27,26 +27,28 @@ class ItemComponent extends PositionComponent
   double _bobTimer = 0.0;
   bool _collected = false;
 
+  Sprite? _sprite;
   late final Paint _glowPaint;
-  late final Paint _orbPaint;
-  late final Paint _borderPaint;
+  late final Paint _fallbackOrbPaint;
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
 
     _glowPaint = Paint()
-      ..color = effect.primaryColor.withValues(alpha: 0.32)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+      ..color = effect.primaryColor.withValues(alpha: 0.34)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9);
 
-    _orbPaint = Paint()
+    _fallbackOrbPaint = Paint()
       ..color = effect.primaryColor
       ..style = PaintingStyle.fill;
 
-    _borderPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.75)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
+    try {
+      _sprite = await game.loadSprite(effect.flameImagePath);
+    } catch (_) {
+      // Headless unit tests may not have an active asset bundle.
+      _sprite = null;
+    }
 
     add(
       CircleHitbox(
@@ -97,15 +99,22 @@ class ItemComponent extends PositionComponent
   @override
   void render(Canvas canvas) {
     super.render(canvas);
-    final center = Offset(radius, radius + sin(_bobTimer) * 3.0);
+    final bobOffset = sin(_bobTimer) * 3.0;
+    final center = Offset(radius, radius + bobOffset);
 
-    canvas.drawCircle(center, radius * 1.28, _glowPaint);
-    canvas.drawCircle(center, radius, _orbPaint);
-    canvas.drawCircle(center, radius, _borderPaint);
+    canvas.drawCircle(center, radius * 1.25, _glowPaint);
 
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    effect.renderIcon(canvas, radius);
-    canvas.restore();
+    final sprite = _sprite;
+    if (sprite != null) {
+      final drawSize = radius * 2.5;
+      sprite.render(
+        canvas,
+        position: Vector2(center.dx, center.dy),
+        size: Vector2.all(drawSize),
+        anchor: Anchor.center,
+      );
+    } else {
+      canvas.drawCircle(center, radius, _fallbackOrbPaint);
+    }
   }
 }

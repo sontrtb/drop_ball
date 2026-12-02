@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 class EffectProgressBadge extends StatelessWidget {
   const EffectProgressBadge({
     super.key,
-    required this.icon,
+    required this.imageAsset,
     required this.color,
     required this.progress,
     this.isOneShot = false,
   });
 
-  final IconData icon;
+  final String imageAsset;
   final Color color;
   final double progress;
   final bool isOneShot;
@@ -27,7 +27,13 @@ class EffectProgressBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: color),
+          Image.asset(
+            imageAsset,
+            width: 14,
+            height: 14,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+          ),
           const SizedBox(width: 4),
           if (isOneShot)
             Text(

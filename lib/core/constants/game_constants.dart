@@ -23,6 +23,19 @@ abstract final class GameConstants {
   static const String settingsIconAsset = 'assets/icons/settings.svg';
   static const String cupIconAsset = 'assets/icons/cup.png';
 
+  // Booster item image asset paths
+  static const String heartItemImage = 'assets/images/items/heart.png';
+  static const String slowMoItemImage = 'assets/images/items/slow_motion.png';
+  static const String armorItemImage = 'assets/images/items/armor.png';
+  static const String doubleScoreItemImage =
+      'assets/images/items/double_score.png';
+  static const String bonusGemItemImage = 'assets/images/items/bonus_gem.png';
+  static const String safetyNetItemImage =
+      'assets/images/items/safety_net.png';
+  static const String purifyItemImage = 'assets/images/items/purify.png';
+  static const String magnetItemImage = 'assets/images/items/magnet.png';
+  static const String swiftItemImage = 'assets/images/items/swift.png';
+
   // Lives system
   static const int initialLives = 3;
   static const int maxLives = 5;

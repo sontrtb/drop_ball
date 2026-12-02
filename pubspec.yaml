@@ -65,6 +65,7 @@ flutter:
   assets:
     - assets/audios/
     - assets/icons/
+    - assets/images/items/
 
   fonts:
     - family: Fredoka
