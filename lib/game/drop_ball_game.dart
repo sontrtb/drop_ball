@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show AppLifecycleState;
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart' show Color, ValueNotifier;
 
 import '../core/constants/game_constants.dart';
+import '../core/models/saved_game_state.dart';
 import '../core/services/ad_service.dart';
 import '../core/services/sound_service.dart';
 import '../core/services/storage_service.dart';
@@ -46,7 +48,13 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   }) : adService = adService ?? AdService(),
        itemRegistry = itemRegistry ?? ItemRegistry(),
        _random = random ?? Random(),
-       bestScoreNotifier = ValueNotifier<int>(storageService.getBestScore());
+       bestScoreNotifier = ValueNotifier<int>(storageService.getBestScore()),
+       hasSavedGameNotifier = ValueNotifier<bool>(
+         storageService.hasSavedGame(),
+       ),
+       savedScoreNotifier = ValueNotifier<int>(
+         storageService.loadSavedGame()?.score ?? 0,
+       );
 
   final StorageService storageService;
   final SoundService soundService;
@@ -60,6 +68,8 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     GameConstants.initialLives,
   );
   final ValueNotifier<int> bestScoreNotifier;
+  final ValueNotifier<bool> hasSavedGameNotifier;
+  final ValueNotifier<int> savedScoreNotifier;
   final ValueNotifier<double> slowMoProgressNotifier = ValueNotifier<double>(
     0.0,
   );
@@ -69,14 +79,25 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   final ValueNotifier<List<ActiveEffectStatus>> activeEffectsNotifier =
       ValueNotifier<List<ActiveEffectStatus>>(const []);
   final ValueNotifier<bool> isNewBestNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<GameState> stateNotifier = ValueNotifier<GameState>(
+    GameState.menu,
+  );
 
   GameState _state = GameState.menu;
   GameState get state => _state;
   bool get isPlaying => _state == GameState.playing;
+  SavedGameState? _pendingSavedState;
+
+  void _setState(GameState next) {
+    _state = next;
+    stateNotifier.value = next;
+  }
 
   late final BallComponent ball;
   late final CeilingHazardComponent ceilingHazard;
   late final SafetyNetComponent safetyNet;
+
+  static const double _autoSaveIntervalSeconds = 1.5;
 
   double _baseScrollSpeed = GameConstants.initialScrollSpeed;
   double _slowMoTimer = 0.0;
@@ -87,6 +108,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   bool _hasSafetyNet = false;
   double _distanceSinceLastSpawn = 0.0;
   int _consecutiveHazards = 0;
+  double _autoSaveTimer = 0.0;
 
   bool _leftPressed = false;
   bool _rightPressed = false;
@@ -150,7 +172,30 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     ball = BallComponent();
     add(ball);
 
-    _spawnPreviewScene();
+    final saved = storageService.loadSavedGame();
+    if (saved != null) {
+      scoreNotifier.value = saved.score;
+      livesNotifier.value = saved.lives.clamp(1, GameConstants.maxLives);
+      _setState(GameState.paused);
+      if (size.x > 0 && size.y > 0) {
+        _applySavedState(saved);
+      } else {
+        _pendingSavedState = saved;
+      }
+    } else {
+      _setState(GameState.menu);
+      _spawnPreviewScene();
+    }
+  }
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    final pending = _pendingSavedState;
+    if (pending != null && size.x > 0 && size.y > 0 && isLoaded) {
+      _pendingSavedState = null;
+      _applySavedState(pending);
+    }
   }
 
   void _spawnPreviewScene() {
@@ -178,6 +223,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   void startGame() {
     soundService.playButton();
     adService.loadInterstitialAd();
+    unawaited(clearSavedGame());
 
     scoreNotifier.value = 0;
     livesNotifier.value = GameConstants.initialLives;
@@ -187,32 +233,206 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     _resetEffects();
     _distanceSinceLastSpawn = 0.0;
     _consecutiveHazards = 0;
+    _autoSaveTimer = 0.0;
     _leftPressed = false;
     _rightPressed = false;
     ball.moveDirection = 0.0;
 
+    _pendingSavedState = null;
     _clearEntities();
     _populateInitialPlatforms();
 
-    _state = GameState.playing;
+    _setState(GameState.playing);
     _setOverlays(
       add: GameConstants.hudOverlay,
       remove: const [
-        GameConstants.homeOverlay,
         GameConstants.pauseOverlay,
         GameConstants.gameOverOverlay,
       ],
     );
   }
 
+  /// Restores and continues a previously saved gameplay session.
+  /// Falls back to [startGame] if no valid saved session exists.
+  bool continueGame() {
+    if (_state == GameState.paused &&
+        _pendingSavedState == null &&
+        storageService.hasSavedGame()) {
+      resumeGame();
+      return true;
+    }
+
+    final saved = _pendingSavedState ?? storageService.loadSavedGame();
+    _pendingSavedState = null;
+    if (saved == null || size.x <= 0 || size.y <= 0) {
+      startGame();
+      return false;
+    }
+
+    soundService.playButton();
+    adService.loadInterstitialAd();
+    _applySavedState(saved);
+
+    _setState(GameState.playing);
+    _setOverlays(
+      add: GameConstants.hudOverlay,
+      remove: const [
+        GameConstants.pauseOverlay,
+        GameConstants.gameOverOverlay,
+      ],
+    );
+    return true;
+  }
+
+  void _applySavedState(SavedGameState saved) {
+    scoreNotifier.value = saved.score;
+    livesNotifier.value = saved.lives.clamp(1, GameConstants.maxLives);
+    isNewBestNotifier.value = false;
+
+    _baseScrollSpeed = saved.baseScrollSpeed.clamp(
+      GameConstants.initialScrollSpeed,
+      GameConstants.maxScrollSpeed,
+    );
+    _distanceSinceLastSpawn = saved.distanceSinceLastSpawn;
+    _consecutiveHazards = saved.consecutiveHazards;
+    _autoSaveTimer = 0.0;
+
+    _slowMoTimer = max(0.0, saved.slowMoTimer);
+    _armorTimer = max(0.0, saved.armorTimer);
+    _doubleScoreTimer = max(0.0, saved.doubleScoreTimer);
+    _magnetTimer = max(0.0, saved.magnetTimer);
+    _swiftTimer = max(0.0, saved.swiftTimer);
+    _hasSafetyNet = saved.hasSafetyNet;
+    slowMoProgressNotifier.value = _slowMoTimer > 0
+        ? (_slowMoTimer / GameConstants.slowMotionDuration).clamp(0.0, 1.0)
+        : 0.0;
+    armorProgressNotifier.value = _armorTimer > 0
+        ? (_armorTimer / GameConstants.armorDuration).clamp(0.0, 1.0)
+        : 0.0;
+    _syncActiveEffects();
+
+    _leftPressed = false;
+    _rightPressed = false;
+    ball.moveDirection = 0.0;
+
+    _clearEntities();
+
+    final scaleX = saved.screenWidth > 0 ? size.x / saved.screenWidth : 1.0;
+    final scaleY = saved.screenHeight > 0 ? size.y / saved.screenHeight : 1.0;
+
+    for (final p in saved.platforms) {
+      add(
+        PlatformComponent(
+          position: Vector2(p.x * scaleX, p.y * scaleY),
+          size: Vector2(p.width * scaleX, p.height),
+          type: p.isHazard ? PlatformType.hazard : PlatformType.normal,
+          isScored: p.isScored,
+        ),
+      );
+    }
+
+    for (final item in saved.items) {
+      final effect = itemRegistry.findById(item.effectId);
+      if (effect != null) {
+        add(
+          ItemComponent(
+            effect: effect,
+            position: Vector2(item.x * scaleX, item.y * scaleY),
+          ),
+        );
+      }
+    }
+
+    final restoredBallX = (saved.ballX * scaleX).clamp(
+      ball.radius,
+      size.x - ball.radius,
+    );
+    final restoredBallY = (saved.ballY * scaleY).clamp(
+      GameConstants.ceilingHeight + ball.radius,
+      size.y - ball.radius,
+    );
+    ball.restoreState(
+      position: Vector2(restoredBallX, restoredBallY),
+      velocityY: saved.ballVelocityY,
+      invulnerableTimer: max(0.0, saved.ballInvulnerableTimer),
+    );
+  }
+
+  /// Snapshots and persists the current active or paused session.
+  Future<void> saveCurrentGame() async {
+    if (_state != GameState.playing && _state != GameState.paused) return;
+    if (livesNotifier.value <= 0 || size.x <= 0 || size.y <= 0) return;
+
+    final platforms = children
+        .whereType<PlatformComponent>()
+        .where((p) => !p.isRemoving)
+        .map(
+          (p) => SavedPlatform(
+            x: p.position.x,
+            y: p.position.y,
+            width: p.size.x,
+            height: p.size.y,
+            isHazard: p.isHazard,
+            isScored: p.isScored,
+          ),
+        )
+        .toList();
+
+    final items = children
+        .whereType<ItemComponent>()
+        .where((i) => !i.isRemoving)
+        .map(
+          (i) => SavedItem(
+            effectId: i.effect.id,
+            x: i.position.x,
+            y: i.position.y,
+          ),
+        )
+        .toList();
+
+    final snapshot = SavedGameState(
+      score: scoreNotifier.value,
+      lives: livesNotifier.value,
+      baseScrollSpeed: _baseScrollSpeed,
+      distanceSinceLastSpawn: _distanceSinceLastSpawn,
+      consecutiveHazards: _consecutiveHazards,
+      slowMoTimer: _slowMoTimer,
+      armorTimer: _armorTimer,
+      doubleScoreTimer: _doubleScoreTimer,
+      magnetTimer: _magnetTimer,
+      swiftTimer: _swiftTimer,
+      hasSafetyNet: _hasSafetyNet,
+      ballX: ball.position.x,
+      ballY: ball.position.y,
+      ballVelocityY: ball.velocityY,
+      ballInvulnerableTimer: ball.invulnerableTimer,
+      screenWidth: size.x,
+      screenHeight: size.y,
+      platforms: platforms,
+      items: items,
+    );
+
+    hasSavedGameNotifier.value = true;
+    savedScoreNotifier.value = snapshot.score;
+    await storageService.saveGameState(snapshot);
+  }
+
+  /// Deletes any persisted in-progress session.
+  Future<void> clearSavedGame() async {
+    hasSavedGameNotifier.value = false;
+    savedScoreNotifier.value = 0;
+    await storageService.clearSavedGame();
+  }
+
   /// Pauses the active gameplay session and shows the Pause overlay.
   void pauseGame() {
     if (_state != GameState.playing) return;
     soundService.playButton();
-    _state = GameState.paused;
+    _setState(GameState.paused);
     _leftPressed = false;
     _rightPressed = false;
     ball.moveDirection = 0.0;
+    unawaited(saveCurrentGame());
 
     _setOverlays(
       add: GameConstants.pauseOverlay,
@@ -223,8 +443,14 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   /// Resumes gameplay from the Pause overlay.
   void resumeGame() {
     if (_state != GameState.paused) return;
+    final pending = _pendingSavedState;
+    if (pending != null && size.x > 0 && size.y > 0) {
+      _pendingSavedState = null;
+      _applySavedState(pending);
+    }
     soundService.playButton();
-    _state = GameState.playing;
+    adService.loadInterstitialAd();
+    _setState(GameState.playing);
     _leftPressed = false;
     _rightPressed = false;
     ball.moveDirection = 0.0;
@@ -238,30 +464,13 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   @override
   void lifecycleStateChange(AppLifecycleState state) {
     super.lifecycleStateChange(state);
-    if (state != AppLifecycleState.resumed && _state == GameState.playing) {
-      pauseGame();
+    if (state != AppLifecycleState.resumed) {
+      if (_state == GameState.playing) {
+        pauseGame();
+      } else if (_state == GameState.paused && _pendingSavedState == null) {
+        unawaited(saveCurrentGame());
+      }
     }
-  }
-
-  /// Returns to the Home menu overlay.
-  void returnToHome() {
-    soundService.playButton();
-    _state = GameState.menu;
-    _leftPressed = false;
-    _rightPressed = false;
-    ball.moveDirection = 0.0;
-    _resetEffects();
-
-    _spawnPreviewScene();
-
-    _setOverlays(
-      add: GameConstants.homeOverlay,
-      remove: const [
-        GameConstants.hudOverlay,
-        GameConstants.pauseOverlay,
-        GameConstants.gameOverOverlay,
-      ],
-    );
   }
 
   void _setOverlays({String? add, List<String> remove = const []}) {
@@ -435,6 +644,13 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     while (_distanceSinceLastSpawn >= GameConstants.verticalPlatformSpacing) {
       _distanceSinceLastSpawn -= GameConstants.verticalPlatformSpacing;
       _spawnPlatformAt(size.y + GameConstants.platformHeight);
+    }
+
+    // Periodically auto-save so force-closing the app preserves progress
+    _autoSaveTimer += dt;
+    if (_autoSaveTimer >= _autoSaveIntervalSeconds) {
+      _autoSaveTimer = 0.0;
+      unawaited(saveCurrentGame());
     }
   }
 
@@ -652,7 +868,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   /// Called when the ball drops below the bottom of the screen.
   void handleBallOutOfBounds() {
     if (!isPlaying) return;
-    _loseLife(respawnNeeded: true);
+    _loseLife(respawnNeeded: true, fellOutOfBounds: true);
   }
 
   /// Called when the ball hits a spike platform or ceiling hazard.
@@ -661,7 +877,10 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     _loseLife(respawnNeeded: respawnNeeded);
   }
 
-  void _loseLife({required bool respawnNeeded}) {
+  void _loseLife({
+    required bool respawnNeeded,
+    bool fellOutOfBounds = false,
+  }) {
     final nextLives = max(0, livesNotifier.value - 1);
     livesNotifier.value = nextLives;
 
@@ -670,7 +889,11 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       return;
     }
 
-    soundService.playHurt();
+    if (fellOutOfBounds) {
+      soundService.playBallDrop();
+    } else {
+      soundService.playHurt();
+    }
 
     if (respawnNeeded) {
       _respawnBallSafely();
@@ -730,7 +953,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   }
 
   Future<void> _triggerGameOver() async {
-    _state = GameState.gameOver;
+    _setState(GameState.gameOver);
     _leftPressed = false;
     _rightPressed = false;
     ball.moveDirection = 0.0;
@@ -741,10 +964,8 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     final isNewBest = finalScore > currentBest;
     if (isNewBest) {
       bestScoreNotifier.value = finalScore;
-      soundService.playWin();
-    } else {
-      soundService.playGameOver();
     }
+    soundService.playGameOver();
     isNewBestNotifier.value = isNewBest;
 
     _setOverlays(
@@ -755,6 +976,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       ],
     );
 
+    await clearSavedGame();
     await storageService.saveBestScoreIfHigher(finalScore);
     await adService.showInterstitialAd();
   }

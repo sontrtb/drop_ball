@@ -29,7 +29,8 @@ class SoundService {
       await FlameAudio.audioCache.loadAll([
         GameConstants.ballTapSound,
         GameConstants.skillPickupSound,
-        GameConstants.winSound,
+        GameConstants.ballDropSound,
+        GameConstants.gameOverSound,
       ]);
     } catch (_) {
       // Ignore audio preload failures in headless/test environments.
@@ -78,10 +79,10 @@ class SoundService {
     _playSfx(GameConstants.skillPickupSound, volume: 0.9);
   }
 
-  void playWin() {
+  void playBallDrop() {
     if (!isSoundEnabled) return;
-    HapticFeedback.mediumImpact();
-    _playSfx(GameConstants.winSound, volume: 0.9);
+    HapticFeedback.heavyImpact();
+    _playSfx(GameConstants.ballDropSound, volume: 0.9);
   }
 
   void playHurt() {
@@ -92,5 +93,6 @@ class SoundService {
   void playGameOver() {
     if (!isSoundEnabled) return;
     HapticFeedback.vibrate();
+    _playSfx(GameConstants.gameOverSound, volume: 0.9);
   }
 }

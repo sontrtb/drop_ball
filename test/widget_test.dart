@@ -7,8 +7,8 @@ import 'package:drop_ball/game/components/items/item_effect.dart';
 import 'package:drop_ball/game/components/platform_component.dart';
 import 'package:drop_ball/game/drop_ball_game.dart';
 import 'package:drop_ball/main.dart';
-import 'package:drop_ball/ui/overlays/home_overlay.dart';
 import 'package:drop_ball/ui/overlays/hud_overlay.dart';
+import 'package:drop_ball/ui/overlays/pause_overlay.dart';
 import 'package:flame/components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -215,7 +215,7 @@ void main() {
     game.setRightPressed(false);
   });
 
-  testWidgets('Home, HUD, and Sound toggle UI flow', (WidgetTester tester) async {
+  testWidgets('Unified Pause modal, HUD, and Sound toggle UI flow', (WidgetTester tester) async {
     final storage = StorageService();
     await storage.init();
     final sound = SoundService(storage);
@@ -228,15 +228,13 @@ void main() {
     );
     await tester.pump();
 
+    expect(find.byType(PauseOverlay), findsOneWidget);
     expect(find.text('DROP BALL'), findsOneWidget);
+    expect(find.text('PLAY'), findsOneWidget);
     expect(find.text('SOUND: ON'), findsOneWidget);
-    expect(
-      tester.getSize(find.byType(HomeOverlay)).width,
-      tester.view.physicalSize.width / tester.view.devicePixelRatio,
-    );
 
     // Toggle sound
-    await tester.tap(find.byKey(const Key('sound_button')));
+    await tester.tap(find.byKey(const Key('pause_sound_button')));
     await tester.pump();
     expect(find.text('SOUND: OFF'), findsOneWidget);
     expect(storage.isSoundEnabled(), isFalse);
@@ -295,5 +293,179 @@ void main() {
     await gesture.up();
     await tester.pump();
     expect(find.text('PAUSED'), findsOneWidget);
+  });
+
+  test('Save and resume game across pause, lifecycle change, and app restart', () async {
+    final storage = StorageService();
+    await storage.init();
+    final sound = SoundService(storage);
+    final adService = _FakeAdService();
+    final game = DropBallGame(
+      storageService: storage,
+      soundService: sound,
+      adService: adService,
+    );
+
+    game.onGameResize(Vector2(400, 800));
+    await game.onLoad();
+    expect(game.hasSavedGameNotifier.value, isFalse);
+
+    game.startGame();
+    game.incrementScore(17);
+    game.gainLife(1); // 4 lives
+    game.activateSlowMotion(4.5);
+    game.activateArmor(3.2);
+    game.activateSafetyNet();
+
+    final customHazard = PlatformComponent(
+      position: Vector2(120, 500),
+      size: Vector2(96, GameConstants.platformHeight),
+      type: PlatformType.hazard,
+      isScored: true,
+    );
+    const magnetEffect = MagnetItemEffect();
+    final customItem = ItemComponent(
+      effect: magnetEffect,
+      position: Vector2(210, 460),
+    );
+    await game.add(customHazard);
+    await game.add(customItem);
+    game.update(0.0);
+
+    game.ball.restoreState(
+      position: Vector2(180, 320),
+      velocityY: 145.0,
+      invulnerableTimer: 0.5,
+    );
+
+    // Pause via app lifecycle backgrounding -> auto-pauses & persists state
+    game.lifecycleStateChange(AppLifecycleState.paused);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(game.state, GameState.paused);
+    expect(storage.hasSavedGame(), isTrue);
+    expect(game.hasSavedGameNotifier.value, isTrue);
+    expect(game.savedScoreNotifier.value, 17);
+
+    // Simulate reopening the app with a fresh DropBallGame instance
+    final restartedGame = DropBallGame(
+      storageService: storage,
+      soundService: sound,
+      adService: adService,
+    );
+    restartedGame.onGameResize(Vector2(400, 800));
+    await restartedGame.onLoad();
+
+    // Auto-restores into paused state ready for RESUME
+    expect(restartedGame.state, GameState.paused);
+    expect(restartedGame.hasSavedGameNotifier.value, isTrue);
+    expect(restartedGame.savedScoreNotifier.value, 17);
+    expect(restartedGame.scoreNotifier.value, 17);
+
+    restartedGame.resumeGame();
+    restartedGame.update(0.0);
+
+    expect(restartedGame.state, GameState.playing);
+    expect(restartedGame.scoreNotifier.value, 17);
+    expect(restartedGame.livesNotifier.value, 4);
+    expect(restartedGame.isArmorActive, isTrue);
+    expect(restartedGame.hasSafetyNet, isTrue);
+    expect(restartedGame.timeScale, lessThan(1.0));
+    expect(restartedGame.ball.position.x, closeTo(180, 1e-3));
+    expect(restartedGame.ball.position.y, closeTo(320, 1e-3));
+    expect(restartedGame.ball.velocityY, closeTo(145.0, 1e-3));
+
+    final restoredPlatforms = restartedGame.children
+        .whereType<PlatformComponent>()
+        .toList();
+    expect(
+      restoredPlatforms.any(
+        (p) =>
+            p.isHazard &&
+            p.isScored &&
+            (p.position.x - 120).abs() < 1e-3 &&
+            (p.position.y - 500).abs() < 1e-3,
+      ),
+      isTrue,
+    );
+    final restoredItems = restartedGame.children
+        .whereType<ItemComponent>()
+        .toList();
+    expect(
+      restoredItems.any(
+        (i) =>
+            i.effect.id == magnetEffect.id &&
+            (i.position.x - 210).abs() < 1e-3 &&
+            (i.position.y - 460).abs() < 1e-3,
+      ),
+      isTrue,
+    );
+
+    // Game Over clears the saved session
+    for (var i = 0; i < 4; i++) {
+      restartedGame.handleBallOutOfBounds();
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(restartedGame.state, GameState.gameOver);
+    expect(storage.hasSavedGame(), isFalse);
+    expect(restartedGame.hasSavedGameNotifier.value, isFalse);
+  });
+
+  testWidgets('Reopening app with saved game shows PAUSED modal and resumes on tap', (
+    WidgetTester tester,
+  ) async {
+    final storage = StorageService();
+    await storage.init();
+    final sound = SoundService(storage);
+
+    await tester.pumpWidget(
+      DropBallApp(
+        key: const ValueKey('first_launch'),
+        storageService: storage,
+        soundService: sound,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('DROP BALL'), findsOneWidget);
+    expect(find.text('PLAY'), findsOneWidget);
+
+    // Start game, score some points, then pause (saves run)
+    await tester.tap(find.byKey(const Key('play_button')));
+    await tester.pump();
+
+    final hudWidget = tester.widget<HudOverlay>(find.byType(HudOverlay));
+    hudWidget.game.incrementScore(25);
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('pause_button')));
+    await tester.pump();
+    expect(find.text('PAUSED'), findsOneWidget);
+    expect(storage.hasSavedGame(), isTrue);
+
+    // Simulate closing and reopening the app
+    await tester.pumpWidget(
+      DropBallApp(
+        key: const ValueKey('second_launch'),
+        storageService: storage,
+        soundService: sound,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    // Opens directly into PauseOverlay with PAUSED, saved score, RESUME, RESTART
+    expect(find.byType(PauseOverlay), findsOneWidget);
+    expect(find.text('PAUSED'), findsOneWidget);
+    expect(find.text('25'), findsOneWidget);
+    expect(find.byKey(const Key('resume_button')), findsOneWidget);
+    expect(find.byKey(const Key('pause_restart_button')), findsOneWidget);
+
+    // Tapping RESUME continues playing with preserved score
+    await tester.tap(find.byKey(const Key('resume_button')));
+    await tester.pump();
+    expect(find.byType(HudOverlay), findsOneWidget);
+    final resumedHud = tester.widget<HudOverlay>(find.byType(HudOverlay));
+    expect(resumedHud.game.scoreNotifier.value, 25);
   });
 }

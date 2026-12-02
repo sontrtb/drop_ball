@@ -41,6 +41,7 @@ class BallComponent extends PositionComponent
   final Paint _trailPaint = Paint()..style = PaintingStyle.fill;
 
   bool get isInvulnerable => _invulnerableTimer > 0;
+  double get invulnerableTimer => _invulnerableTimer;
 
   @override
   Future<void> onLoad() async {
@@ -90,6 +91,21 @@ class BallComponent extends PositionComponent
     _invulnerableTimer = withInvulnerability
         ? GameConstants.respawnInvulnerabilityDuration
         : 0.0;
+  }
+
+  void restoreState({
+    required Vector2 position,
+    required double velocityY,
+    required double invulnerableTimer,
+  }) {
+    this.position.setFrom(position);
+    this.velocityY = velocityY;
+    moveDirection = 0.0;
+    _squashTimer = 0.0;
+    _lastBouncePlatform = null;
+    _bounceAmplitude = 0.0;
+    _trailPositions.clear();
+    _invulnerableTimer = invulnerableTimer;
   }
 
   void grantBriefInvulnerability() {

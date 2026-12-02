@@ -291,6 +291,13 @@ class ItemRegistry {
     _effects.add(effect);
   }
 
+  GameItemEffect? findById(String id) {
+    for (final effect in _effects) {
+      if (effect.id == id) return effect;
+    }
+    return null;
+  }
+
   GameItemEffect? pickRandom(DropBallGame game, Random random) {
     final eligible = _effects.where((e) => e.canSpawn(game)).toList();
     if (eligible.isEmpty) return null;

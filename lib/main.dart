@@ -10,7 +10,6 @@ import 'core/services/sound_service.dart';
 import 'core/services/storage_service.dart';
 import 'game/drop_ball_game.dart';
 import 'ui/overlays/game_over_overlay.dart';
-import 'ui/overlays/home_overlay.dart';
 import 'ui/overlays/hud_overlay.dart';
 import 'ui/overlays/pause_overlay.dart';
 
@@ -93,10 +92,8 @@ class _DropBallAppState extends State<DropBallApp> {
       home: Scaffold(
         body: GameWidget<DropBallGame>(
           game: _game,
-          initialActiveOverlays: const [GameConstants.homeOverlay],
+          initialActiveOverlays: const [GameConstants.pauseOverlay],
           overlayBuilderMap: {
-            GameConstants.homeOverlay: (context, game) =>
-                HomeOverlay(game: game),
             GameConstants.hudOverlay: (context, game) =>
                 HudOverlay(game: game),
             GameConstants.pauseOverlay: (context, game) =>

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 /// Central configuration and tuning parameters for DROP BALL.
 abstract final class GameConstants {
   // Overlay identifiers
-  static const String homeOverlay = 'HomeOverlay';
   static const String hudOverlay = 'HudOverlay';
   static const String pauseOverlay = 'PauseOverlay';
   static const String gameOverOverlay = 'GameOverOverlay';
@@ -12,9 +11,10 @@ abstract final class GameConstants {
   static const String fontFamily = 'Fredoka';
 
   // Audio asset filenames (relative to assets/audios/)
-  static const String ballTapSound = 'ball-tap.wav';
+  static const String ballTapSound = 'ball-tap.mp3';
   static const String skillPickupSound = 'skill-pickup.wav';
-  static const String winSound = 'win.wav';
+  static const String ballDropSound = 'ball_drop.mp3';
+  static const String gameOverSound = 'game_over.mp3';
 
   // Icon asset paths
   static const String musicIconAsset = 'assets/icons/music.svg';
