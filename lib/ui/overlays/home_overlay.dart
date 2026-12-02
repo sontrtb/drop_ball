@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/game_constants.dart';
 import '../../game/drop_ball_game.dart';
+import '../widgets/game_button.dart';
+import '../widgets/popup_modal.dart';
 
 /// Home screen overlay with Play, Best Score, and Sound toggle.
 class HomeOverlay extends StatelessWidget {
@@ -26,197 +28,145 @@ class HomeOverlay extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-              const Spacer(flex: 2),
-              // Glowing ball emblem
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: GameConstants.ballColor.withValues(alpha: 0.15),
-                  border: Border.all(
-                    color: GameConstants.ballColor.withValues(alpha: 0.6),
-                    width: 2,
+                  const Spacer(flex: 2),
+                  const GlowText(
+                    'DROP BALL',
+                    size: 40,
+                    color: GameConstants.ballColor,
+                    letterSpacing: 4.0,
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: GameConstants.ballGlowColor,
-                      blurRadius: 24,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: Center(
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: GameConstants.ballColor,
+                  const SizedBox(height: 8),
+                  Text(
+                    'ARCADE DESCENT',
+                    style: TextStyle(
+                      fontFamily: GameConstants.fontFamily,
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 3.2,
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 22),
-              const Text(
-                'DROP BALL',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 38,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 4.0,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'ARCADE DESCENT',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 3.2,
-                ),
-              ),
-              const SizedBox(height: 40),
+                  const SizedBox(height: 38),
 
-              // Best Score Card
-              ValueListenableBuilder<int>(
-                valueListenable: game.bestScoreNotifier,
-                builder: (context, bestScore, _) {
-                  return Container(
-                    width: double.infinity,
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 18,
-                      horizontal: 24,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'BEST SCORE',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2.0,
+                  // Best Score Card
+                  ValueListenableBuilder<int>(
+                    valueListenable: game.bestScoreNotifier,
+                    builder: (context, bestScore, _) {
+                      return Container(
+                        width: double.infinity,
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 18,
+                          horizontal: 24,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: GameConstants.ballColor.withValues(
+                              alpha: 0.25,
+                            ),
+                            width: 1.4,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '$bestScore',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 36,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'BEST SCORE',
+                              style: TextStyle(
+                                fontFamily: GameConstants.fontFamily,
+                                color: Colors.white.withValues(alpha: 0.6),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 2.0,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Image.asset(
+                                  GameConstants.cupIconAsset,
+                                  width: 28,
+                                  height: 28,
+                                  fit: BoxFit.contain,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '$bestScore',
+                                  style: const TextStyle(
+                                    fontFamily: GameConstants.fontFamily,
+                                    color: Colors.white,
+                                    fontSize: 36,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 32),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 30),
 
-              // Play Button
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 420,
-                  minHeight: 58,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    key: const Key('play_button'),
-                    onPressed: game.startGame,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: GameConstants.ballColor,
-                      foregroundColor: GameConstants.backgroundTop,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 28),
-                    label: const Text(
-                      'PLAY',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 2.0,
-                      ),
+                  // Play Button
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: GameButton(
+                      key: const Key('play_button'),
+                      text: 'PLAY',
+                      type: GameButtonType.sky,
+                      icon: Icons.play_arrow_rounded,
+                      height: 58,
+                      fontSize: 18,
+                      iconSize: 28,
+                      onPressed: game.startGame,
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                  const SizedBox(height: 14),
 
-              // Sound Toggle Button
-              ValueListenableBuilder<bool>(
-                valueListenable: game.soundService.soundEnabledNotifier,
-                builder: (context, soundEnabled, _) {
-                  return ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 420,
-                      minHeight: 50,
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        key: const Key('sound_button'),
-                        onPressed: game.soundService.toggleSound,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.2),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        icon: Icon(
-                          soundEnabled
-                              ? Icons.volume_up_rounded
-                              : Icons.volume_off_rounded,
-                          size: 20,
-                          color: soundEnabled
+                  // Sound Toggle Button
+                  ValueListenableBuilder<bool>(
+                    valueListenable: game.soundService.soundEnabledNotifier,
+                    builder: (context, soundEnabled, _) {
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        child: GameButton(
+                          key: const Key('sound_button'),
+                          text: soundEnabled ? 'SOUND: ON' : 'SOUND: OFF',
+                          type: GameButtonType.slate,
+                          iconAsset: soundEnabled
+                              ? GameConstants.musicIconAsset
+                              : GameConstants.noMusicIconAsset,
+                          iconColor: soundEnabled
                               ? GameConstants.ballColor
                               : Colors.white54,
+                          height: 52,
+                          fontSize: 14,
+                          iconSize: 20,
+                          onPressed: game.soundService.toggleSound,
                         ),
-                        label: Text(
-                          soundEnabled ? 'SOUND: ON' : 'SOUND: OFF',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.4,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+                      );
+                    },
+                  ),
 
-              const Spacer(flex: 3),
-              Text(
-                'Hold LEFT or RIGHT at the bottom to steer',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
+                  const Spacer(flex: 3),
+                  Text(
+                    'Hold LEFT or RIGHT at the bottom to steer',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: GameConstants.fontFamily,
+                      color: Colors.white.withValues(alpha: 0.45),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
-              ],
             ),
           ),
-        ),
         ),
       ),
     );

@@ -217,7 +217,9 @@ class BallComponent extends PositionComponent
     }
 
     // Normal platform: damped bounce that decays and settles on the bar
-    if (_lastBouncePlatform != other) {
+    final isNewPlatformLanding = _lastBouncePlatform != other;
+    final impactVelocityY = velocityY;
+    if (isNewPlatformLanding) {
       _lastBouncePlatform = other;
       if (velocityY > 110.0) {
         _bounceAmplitude = min(
@@ -236,9 +238,14 @@ class BallComponent extends PositionComponent
       velocityY = -game.effectiveScrollSpeed - _bounceAmplitude;
       _squashTimer = (_bounceAmplitude / GameConstants.maxBounceAmplitude)
           .clamp(0.25, 1.0);
-      game.soundService.playBounce();
+      if (isNewPlatformLanding) {
+        game.soundService.playBounce();
+      }
     } else {
       // Settle smoothly on the platform without further bouncing
+      if (isNewPlatformLanding && impactVelocityY > 25.0) {
+        game.soundService.playBounce();
+      }
       _bounceAmplitude = 0.0;
       position.y = other.position.y - radius;
       velocityY = 0.0;

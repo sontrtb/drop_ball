@@ -1,11 +1,13 @@
+import 'dart:async';
+
+import 'package:flame_audio/flame_audio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../constants/game_constants.dart';
 import 'storage_service.dart';
 
-/// Manages sound state and haptic feedback.
-/// Designed so audio asset playback (e.g. via flame_audio) can be plugged into
-/// the event hooks without modifying gameplay or UI code.
+/// Manages sound playback, audio caching, and haptic feedback.
 class SoundService {
   SoundService(this._storageService)
     : soundEnabledNotifier = ValueNotifier<bool>(
@@ -14,8 +16,24 @@ class SoundService {
 
   final StorageService _storageService;
   final ValueNotifier<bool> soundEnabledNotifier;
+  bool _initialized = false;
 
   bool get isSoundEnabled => soundEnabledNotifier.value;
+
+  /// Configures the audio asset prefix and preloads SFX files.
+  Future<void> init() async {
+    if (_initialized) return;
+    _initialized = true;
+    try {
+      FlameAudio.audioCache.prefix = 'assets/audios/';
+      await FlameAudio.audioCache.loadAll([
+        GameConstants.ballTapSound,
+        GameConstants.winSound,
+      ]);
+    } catch (_) {
+      // Ignore audio preload failures in headless/test environments.
+    }
+  }
 
   Future<void> toggleSound() async {
     final next = !isSoundEnabled;
@@ -23,6 +41,22 @@ class SoundService {
     await _storageService.setSoundEnabled(next);
     if (next) {
       playButton();
+    }
+  }
+
+  void _playSfx(String fileName, {double volume = 1.0}) {
+    if (!isSoundEnabled) return;
+    unawaited(_playSfxAsync(fileName, volume));
+  }
+
+  Future<void> _playSfxAsync(String fileName, double volume) async {
+    try {
+      if (!_initialized) {
+        FlameAudio.audioCache.prefix = 'assets/audios/';
+      }
+      await FlameAudio.play(fileName, volume: volume);
+    } catch (_) {
+      // Ignore audio errors when platform channels are unavailable.
     }
   }
 
@@ -34,11 +68,18 @@ class SoundService {
   void playBounce() {
     if (!isSoundEnabled) return;
     HapticFeedback.lightImpact();
+    _playSfx(GameConstants.ballTapSound, volume: 0.85);
   }
 
   void playPickup() {
     if (!isSoundEnabled) return;
     HapticFeedback.mediumImpact();
+  }
+
+  void playWin() {
+    if (!isSoundEnabled) return;
+    HapticFeedback.mediumImpact();
+    _playSfx(GameConstants.winSound, volume: 0.9);
   }
 
   void playHurt() {

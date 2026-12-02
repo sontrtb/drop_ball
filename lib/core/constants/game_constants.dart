@@ -8,6 +8,20 @@ abstract final class GameConstants {
   static const String pauseOverlay = 'PauseOverlay';
   static const String gameOverOverlay = 'GameOverOverlay';
 
+  // Typography
+  static const String fontFamily = 'Fredoka';
+
+  // Audio asset filenames (relative to assets/audios/)
+  static const String ballTapSound = 'ball-tap.wav';
+  static const String winSound = 'win.wav';
+
+  // Icon asset paths
+  static const String musicIconAsset = 'assets/icons/music.svg';
+  static const String noMusicIconAsset = 'assets/icons/no-music.svg';
+  static const String changeIconAsset = 'assets/icons/change.svg';
+  static const String settingsIconAsset = 'assets/icons/settings.svg';
+  static const String cupIconAsset = 'assets/icons/cup.png';
+
   // Lives system
   static const int initialLives = 3;
   static const int maxLives = 5;

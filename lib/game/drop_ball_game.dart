@@ -503,13 +503,14 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     slowMoProgressNotifier.value = 0.0;
     armorProgressNotifier.value = 0.0;
 
-    soundService.playGameOver();
-
     final finalScore = scoreNotifier.value;
     final currentBest = storageService.getBestScore();
     final isNewBest = finalScore > currentBest;
     if (isNewBest) {
       bestScoreNotifier.value = finalScore;
+      soundService.playWin();
+    } else {
+      soundService.playGameOver();
     }
     isNewBestNotifier.value = isNewBest;
 

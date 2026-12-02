@@ -28,6 +28,7 @@ Future<void> main() async {
   final storageService = StorageService();
   await storageService.init();
   final soundService = SoundService(storageService);
+  await soundService.init();
 
   runApp(
     DropBallApp(
@@ -70,6 +71,9 @@ class _DropBallAppState extends State<DropBallApp> {
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: GameConstants.backgroundTop,
+        textTheme: ThemeData.dark(
+          useMaterial3: true,
+        ).textTheme.apply(fontFamily: GameConstants.fontFamily),
       ),
       home: Scaffold(
         body: GameWidget<DropBallGame>(
