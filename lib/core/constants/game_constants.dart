@@ -41,7 +41,7 @@ abstract final class GameConstants {
   static const double initialScrollSpeed = 110.0;
   static const double maxScrollSpeed = 340.0;
   static const double scrollAccelerationPerSecond = 1.5;
-  static const double platformHeight = 10.0;
+  static const double platformHeight = 7.0;
   static const double verticalPlatformSpacing = 92.0;
   static const double minPlatformWidthRatio = 0.17;
   static const double maxPlatformWidthRatio = 0.30;
@@ -56,11 +56,21 @@ abstract final class GameConstants {
   static const int maxConsecutiveHazards = 2;
 
   // Item system
-  static const double itemSpawnChance = 0.22;
+  static const double itemSpawnChance = 0.24;
   static const double itemRadius = 10.0;
   static const double slowMotionMultiplier = 0.52;
   static const double slowMotionDuration = 6.0;
   static const double armorDuration = 6.0;
+  static const double doubleScoreDuration = 8.0;
+  static const int bonusGemScore = 5;
+  static const double magnetDuration = 7.0;
+  static const double magnetRange = 185.0;
+  static const double magnetPullSpeed = 380.0;
+  static const double swiftDuration = 7.0;
+  static const double swiftHorizontalMultiplier = 1.35;
+  static const double swiftMaxFallMultiplier = 0.72;
+  static const double safetyNetBounceVelocity = 560.0;
+  static const double safetyNetBottomOffset = 10.0;
 
   // Minimalist modern color palette
   static const Color backgroundTop = Color(0xFF0F172A);
@@ -79,4 +89,10 @@ abstract final class GameConstants {
   static const Color heartItemColor = Color(0xFFEC4899);
   static const Color slowMoItemColor = Color(0xFFA855F7);
   static const Color armorItemColor = Color(0xFFF59E0B);
+  static const Color doubleScoreItemColor = Color(0xFF10B981);
+  static const Color bonusGemItemColor = Color(0xFF06B6D4);
+  static const Color safetyNetItemColor = Color(0xFF3B82F6);
+  static const Color purifyItemColor = Color(0xFF2DD4BF);
+  static const Color magnetItemColor = Color(0xFFF97316);
+  static const Color swiftItemColor = Color(0xFF84CC16);
 }

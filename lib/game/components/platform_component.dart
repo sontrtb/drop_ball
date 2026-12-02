@@ -21,7 +21,7 @@ class PlatformComponent extends PositionComponent
          anchor: Anchor.topLeft,
        );
 
-  final PlatformType type;
+  PlatformType type;
   bool isScored;
 
   late final RRect _bodyRRect;
@@ -46,6 +46,13 @@ class PlatformComponent extends PositionComponent
 
   bool get isHazard => type == PlatformType.hazard;
 
+  /// Converts a hazard platform into a safe normal platform (used by Purify).
+  void purify() {
+    if (!isHazard) return;
+    type = PlatformType.normal;
+    _spikesPath = null;
+  }
+
   @override
   Future<void> onLoad() async {
     await super.onLoad();
@@ -56,7 +63,7 @@ class PlatformComponent extends PositionComponent
       radius,
     );
     _highlightRRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(4, 2, size.x - 8, size.y * 0.28),
+      Rect.fromLTWH(4, 1.2, size.x - 8, (size.y * 0.25).clamp(1.2, 2.5)),
       radius,
     );
 

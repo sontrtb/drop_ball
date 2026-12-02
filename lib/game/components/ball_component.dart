@@ -37,6 +37,7 @@ class BallComponent extends PositionComponent
   late final Paint _corePaint;
   late final Paint _armorAuraPaint;
   late final Paint _armorRingPaint;
+  late final Paint _magnetRingPaint;
   final Paint _trailPaint = Paint()..style = PaintingStyle.fill;
 
   bool get isInvulnerable => _invulnerableTimer > 0;
@@ -65,6 +66,11 @@ class BallComponent extends PositionComponent
       ..color = GameConstants.armorItemColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2;
+
+    _magnetRingPaint = Paint()
+      ..color = GameConstants.magnetItemColor.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
 
     add(
       CircleHitbox(
@@ -102,16 +108,23 @@ class BallComponent extends PositionComponent
       _squashTimer = max(0.0, _squashTimer - dt * 6.0);
     }
 
-    // Ball speed (horizontal & vertical physics) remains unaffected by slow motion
+    // Ball speed (horizontal & vertical physics) remains unaffected by slow motion,
+    // while Swift boosts horizontal steering and softens max fall speed.
+    final horizontalSpeed =
+        GameConstants.horizontalSpeed *
+        (game.isSwiftActive ? GameConstants.swiftHorizontalMultiplier : 1.0);
     if (moveDirection != 0) {
-      position.x += moveDirection * GameConstants.horizontalSpeed * dt;
+      position.x += moveDirection * horizontalSpeed * dt;
       position.x = position.x.clamp(radius, game.size.x - radius);
     }
 
     // Apply gravity & vertical motion
+    final maxFallSpeed =
+        GameConstants.maxFallSpeed *
+        (game.isSwiftActive ? GameConstants.swiftMaxFallMultiplier : 1.0);
     velocityY = min(
       velocityY + GameConstants.gravity * dt,
-      GameConstants.maxFallSpeed,
+      maxFallSpeed,
     );
     position.y += velocityY * dt;
 
@@ -139,8 +152,18 @@ class BallComponent extends PositionComponent
       _trailPositions.addLast(position.clone());
     }
 
-    // Check if ball fell below the playable area
-    if (position.y - radius > game.size.y) {
+    // Check bottom boundary (Safety Net saves the ball once before out-of-bounds)
+    final safetyNetY = game.size.y - GameConstants.safetyNetBottomOffset;
+    if (game.hasSafetyNet && position.y + radius >= safetyNetY) {
+      if (game.tryConsumeSafetyNet()) {
+        position.y = safetyNetY - radius - 1.0;
+        velocityY = -GameConstants.safetyNetBounceVelocity;
+        _squashTimer = 1.0;
+        _lastBouncePlatform = null;
+        _bounceAmplitude = 0.0;
+        grantBriefInvulnerability();
+      }
+    } else if (position.y - radius > game.size.y) {
       game.handleBallOutOfBounds();
     }
   }
@@ -272,8 +295,11 @@ class BallComponent extends PositionComponent
         center.dx + (trailPos.x - position.x),
         center.dy + (trailPos.y - position.y),
       );
-      _trailPaint.color = GameConstants.ballColor.withValues(
-        alpha: progress * 0.22,
+      final trailBaseColor = game.isSwiftActive
+          ? GameConstants.swiftItemColor
+          : GameConstants.ballColor;
+      _trailPaint.color = trailBaseColor.withValues(
+        alpha: progress * 0.24,
       );
       canvas.drawCircle(localOffset, radius * (0.45 + progress * 0.35), _trailPaint);
     }
@@ -296,6 +322,9 @@ class BallComponent extends PositionComponent
     if (game.isArmorActive) {
       canvas.drawCircle(Offset.zero, radius * 1.38, _armorAuraPaint);
       canvas.drawCircle(Offset.zero, radius * 1.38, _armorRingPaint);
+    }
+    if (game.isMagnetActive) {
+      canvas.drawCircle(Offset.zero, radius * 1.68, _magnetRingPaint);
     }
     canvas.restore();
   }

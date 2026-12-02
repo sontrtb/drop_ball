@@ -60,6 +60,11 @@ class ItemComponent extends PositionComponent
     if (_collected) return;
     _collected = true;
     effect.apply(game);
+    game.spawnFloatingText(
+      effect.label,
+      effect.primaryColor,
+      position.clone(),
+    );
     game.soundService.playPickup();
     removeFromParent();
   }
@@ -70,7 +75,19 @@ class ItemComponent extends PositionComponent
     if (!game.isPlaying) return;
 
     _bobTimer += dt * 4.2;
-    position.y -= game.effectiveScrollSpeed * dt;
+
+    if (game.isMagnetActive) {
+      final toBall = game.ball.position - position;
+      final dist = toBall.length;
+      if (dist > 1.0 && dist <= GameConstants.magnetRange) {
+        toBall.normalize();
+        position.add(toBall * (GameConstants.magnetPullSpeed * dt));
+      } else {
+        position.y -= game.effectiveScrollSpeed * dt;
+      }
+    } else {
+      position.y -= game.effectiveScrollSpeed * dt;
+    }
 
     if (position.y + radius < 0) {
       removeFromParent();

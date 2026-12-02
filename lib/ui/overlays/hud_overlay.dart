@@ -91,40 +91,31 @@ class _HudOverlayState extends State<HudOverlay> {
                     },
                   ),
 
-                  // Active item effect badges stacked vertically (Slow Motion & Armor)
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ValueListenableBuilder<double>(
-                        valueListenable: widget.game.slowMoProgressNotifier,
-                        builder: (context, progress, _) {
-                          if (progress <= 0) return const SizedBox.shrink();
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 1.5),
-                            child: EffectProgressBadge(
-                              icon: Icons.timelapse_rounded,
-                              color: GameConstants.slowMoItemColor,
-                              progress: progress,
-                            ),
+                  // Dynamic active item effect badges
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: ValueListenableBuilder<List<ActiveEffectStatus>>(
+                        valueListenable: widget.game.activeEffectsNotifier,
+                        builder: (context, effects, _) {
+                          if (effects.isEmpty) return const SizedBox.shrink();
+                          return Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 4,
+                            runSpacing: 3,
+                            children: [
+                              for (final effect in effects)
+                                EffectProgressBadge(
+                                  icon: effect.icon,
+                                  color: effect.color,
+                                  progress: effect.progress,
+                                  isOneShot: effect.isOneShot,
+                                ),
+                            ],
                           );
                         },
                       ),
-                      ValueListenableBuilder<double>(
-                        valueListenable: widget.game.armorProgressNotifier,
-                        builder: (context, progress, _) {
-                          if (progress <= 0) return const SizedBox.shrink();
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 1.5),
-                            child: EffectProgressBadge(
-                              icon: Icons.shield_rounded,
-                              color: GameConstants.armorItemColor,
-                              progress: progress,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
+                    ),
                   ),
 
                   // Current Score + Pause Button

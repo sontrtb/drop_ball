@@ -7,16 +7,18 @@ class EffectProgressBadge extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.progress,
+    this.isOneShot = false,
   });
 
   final IconData icon;
   final Color color;
   final double progress;
+  final bool isOneShot;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(10),
@@ -26,19 +28,30 @@ class EffectProgressBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 12, color: color),
-          const SizedBox(width: 5),
-          SizedBox(
-            width: 32,
-            height: 4.5,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress.clamp(0.0, 1.0),
-                backgroundColor: Colors.white12,
-                valueColor: AlwaysStoppedAnimation<Color>(color),
+          const SizedBox(width: 4),
+          if (isOneShot)
+            Text(
+              '1X',
+              style: TextStyle(
+                color: color,
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                height: 1.0,
+              ),
+            )
+          else
+            SizedBox(
+              width: 26,
+              height: 4.5,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progress.clamp(0.0, 1.0),
+                  backgroundColor: Colors.white12,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

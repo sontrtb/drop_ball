@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:ui' show AppLifecycleState;
 import 'package:flame/game.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color, IconData, Icons, ValueNotifier;
 
 import '../core/constants/game_constants.dart';
 import '../core/services/sound_service.dart';
@@ -9,11 +9,30 @@ import '../core/services/storage_service.dart';
 import 'components/background_grid_component.dart';
 import 'components/ball_component.dart';
 import 'components/ceiling_hazard_component.dart';
+import 'components/floating_text_component.dart';
 import 'components/items/item_component.dart';
 import 'components/items/item_effect.dart';
 import 'components/platform_component.dart';
+import 'components/safety_net_component.dart';
 
 enum GameState { menu, playing, paused, gameOver }
+
+/// Immutable snapshot of an active item effect for dynamic HUD rendering.
+class ActiveEffectStatus {
+  const ActiveEffectStatus({
+    required this.id,
+    required this.icon,
+    required this.color,
+    required this.progress,
+    this.isOneShot = false,
+  });
+
+  final String id;
+  final IconData icon;
+  final Color color;
+  final double progress;
+  final bool isOneShot;
+}
 
 /// Core FlameGame implementation for DROP BALL.
 class DropBallGame extends FlameGame with HasCollisionDetection {
@@ -43,6 +62,8 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   final ValueNotifier<double> armorProgressNotifier = ValueNotifier<double>(
     0.0,
   );
+  final ValueNotifier<List<ActiveEffectStatus>> activeEffectsNotifier =
+      ValueNotifier<List<ActiveEffectStatus>>(const []);
   final ValueNotifier<bool> isNewBestNotifier = ValueNotifier<bool>(false);
 
   GameState _state = GameState.menu;
@@ -51,10 +72,15 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
 
   late final BallComponent ball;
   late final CeilingHazardComponent ceilingHazard;
+  late final SafetyNetComponent safetyNet;
 
   double _baseScrollSpeed = GameConstants.initialScrollSpeed;
   double _slowMoTimer = 0.0;
   double _armorTimer = 0.0;
+  double _doubleScoreTimer = 0.0;
+  double _magnetTimer = 0.0;
+  double _swiftTimer = 0.0;
+  bool _hasSafetyNet = false;
   double _distanceSinceLastSpawn = 0.0;
   int _consecutiveHazards = 0;
 
@@ -69,6 +95,28 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   /// Whether the Armor effect is currently active.
   bool get isArmorActive => _armorTimer > 0;
 
+  /// Whether Double Score (2X) is currently active.
+  bool get isDoubleScoreActive => _doubleScoreTimer > 0;
+
+  /// Whether Magnet is currently active.
+  bool get isMagnetActive => _magnetTimer > 0;
+
+  /// Whether Swift movement is currently active.
+  bool get isSwiftActive => _swiftTimer > 0;
+
+  /// Whether the one-time Safety Net barrier is currently armed.
+  bool get hasSafetyNet => _hasSafetyNet;
+
+  /// Whether at least one hazard platform is currently visible on screen.
+  bool get hasHazardPlatformsOnScreen => children
+      .whereType<PlatformComponent>()
+      .any(
+        (p) =>
+            p.isHazard &&
+            p.position.y >= GameConstants.ceilingHeight &&
+            p.position.y <= size.y,
+      );
+
   /// Effective upward scroll speed of platforms & items.
   double get effectiveScrollSpeed => _baseScrollSpeed * timeScale;
 
@@ -82,6 +130,9 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     add(BackgroundGridComponent());
     ceilingHazard = CeilingHazardComponent();
     add(ceilingHazard);
+
+    safetyNet = SafetyNetComponent();
+    add(safetyNet);
 
     ball = BallComponent();
     add(ball);
@@ -116,13 +167,10 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
 
     scoreNotifier.value = 0;
     livesNotifier.value = GameConstants.initialLives;
-    slowMoProgressNotifier.value = 0.0;
-    armorProgressNotifier.value = 0.0;
     isNewBestNotifier.value = false;
 
     _baseScrollSpeed = GameConstants.initialScrollSpeed;
-    _slowMoTimer = 0.0;
-    _armorTimer = 0.0;
+    _resetEffects();
     _distanceSinceLastSpawn = 0.0;
     _consecutiveHazards = 0;
     _leftPressed = false;
@@ -188,10 +236,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     _leftPressed = false;
     _rightPressed = false;
     ball.moveDirection = 0.0;
-    _slowMoTimer = 0.0;
-    _armorTimer = 0.0;
-    slowMoProgressNotifier.value = 0.0;
-    armorProgressNotifier.value = 0.0;
+    _resetEffects();
 
     _spawnPreviewScene();
 
@@ -220,6 +265,9 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       (c) => c.removeFromParent(),
     );
     children.whereType<ItemComponent>().toList().forEach(
+      (c) => c.removeFromParent(),
+    );
+    children.whereType<FloatingTextComponent>().toList().forEach(
       (c) => c.removeFromParent(),
     );
   }
@@ -328,22 +376,44 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
       _baseScrollSpeed + GameConstants.scrollAccelerationPerSecond * dt,
     );
 
-    // Update Slow Motion timer
+    // Update active timed effects
+    var effectsChanged = false;
     if (_slowMoTimer > 0) {
       _slowMoTimer = max(0.0, _slowMoTimer - dt);
       slowMoProgressNotifier.value =
           _slowMoTimer / GameConstants.slowMotionDuration;
+      effectsChanged = true;
     } else if (slowMoProgressNotifier.value != 0.0) {
       slowMoProgressNotifier.value = 0.0;
+      effectsChanged = true;
     }
 
-    // Update Armor timer
     if (_armorTimer > 0) {
       _armorTimer = max(0.0, _armorTimer - dt);
-      armorProgressNotifier.value =
-          _armorTimer / GameConstants.armorDuration;
+      armorProgressNotifier.value = _armorTimer / GameConstants.armorDuration;
+      effectsChanged = true;
     } else if (armorProgressNotifier.value != 0.0) {
       armorProgressNotifier.value = 0.0;
+      effectsChanged = true;
+    }
+
+    if (_doubleScoreTimer > 0) {
+      _doubleScoreTimer = max(0.0, _doubleScoreTimer - dt);
+      effectsChanged = true;
+    }
+
+    if (_magnetTimer > 0) {
+      _magnetTimer = max(0.0, _magnetTimer - dt);
+      effectsChanged = true;
+    }
+
+    if (_swiftTimer > 0) {
+      _swiftTimer = max(0.0, _swiftTimer - dt);
+      effectsChanged = true;
+    }
+
+    if (effectsChanged) {
+      _syncActiveEffects();
     }
 
     // Track upward travel to spawn new platforms at fixed intervals
@@ -384,10 +454,12 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     }
   }
 
-  /// Increments the player's score by 1 floor.
-  void incrementScore([int amount = 1]) {
+  /// Increments the player's score. Multiplied by 2 while Double Score is active
+  /// when [applyMultiplier] is true.
+  void incrementScore([int amount = 1, bool applyMultiplier = true]) {
     if (!isPlaying) return;
-    scoreNotifier.value += amount;
+    final multiplier = (applyMultiplier && isDoubleScoreActive) ? 2 : 1;
+    scoreNotifier.value += amount * multiplier;
   }
 
   /// Adds lives, capped at [GameConstants.maxLives] (5).
@@ -404,6 +476,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     if (!isPlaying) return;
     _slowMoTimer = durationSeconds;
     slowMoProgressNotifier.value = 1.0;
+    _syncActiveEffects();
   }
 
   /// Activates or refreshes the Armor effect so spike platforms act like normal ones.
@@ -411,6 +484,155 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     if (!isPlaying) return;
     _armorTimer = durationSeconds;
     armorProgressNotifier.value = 1.0;
+    _syncActiveEffects();
+  }
+
+  /// Activates or refreshes the Double Score (2X) effect.
+  void activateDoubleScore(double durationSeconds) {
+    if (!isPlaying) return;
+    _doubleScoreTimer = durationSeconds;
+    _syncActiveEffects();
+  }
+
+  /// Instantly grants bonus floors from a Bonus Gem pickup.
+  void collectBonusGem() {
+    if (!isPlaying) return;
+    incrementScore(GameConstants.bonusGemScore, false);
+  }
+
+  /// Arms the one-time Safety Net barrier at the bottom of the screen.
+  void activateSafetyNet() {
+    if (!isPlaying) return;
+    _hasSafetyNet = true;
+    _syncActiveEffects();
+  }
+
+  /// Consumes the armed Safety Net to rescue the ball from falling out of bounds.
+  bool tryConsumeSafetyNet() {
+    if (!isPlaying || !_hasSafetyNet) return false;
+    _hasSafetyNet = false;
+    _syncActiveEffects();
+    soundService.playBounce();
+    spawnFloatingText(
+      'SAVED!',
+      GameConstants.safetyNetItemColor,
+      Vector2(ball.position.x, size.y - GameConstants.safetyNetBottomOffset - 24),
+    );
+    return true;
+  }
+
+  /// Converts all hazard platforms currently mounted into safe normal platforms.
+  void purifyHazardPlatforms() {
+    if (!isPlaying) return;
+    for (final platform in children.whereType<PlatformComponent>()) {
+      if (platform.isHazard) {
+        platform.purify();
+      }
+    }
+  }
+
+  /// Activates or refreshes the Magnet effect that pulls nearby items to the ball.
+  void activateMagnet(double durationSeconds) {
+    if (!isPlaying) return;
+    _magnetTimer = durationSeconds;
+    _syncActiveEffects();
+  }
+
+  /// Activates or refreshes the Swift effect (faster steering, softer max fall speed).
+  void activateSwift(double durationSeconds) {
+    if (!isPlaying) return;
+    _swiftTimer = durationSeconds;
+    _syncActiveEffects();
+  }
+
+  /// Spawns a floating feedback label at [position].
+  void spawnFloatingText(String text, Color color, Vector2 position) {
+    if (!isMounted) return;
+    add(
+      FloatingTextComponent(
+        text: text,
+        color: color,
+        position: position,
+      ),
+    );
+  }
+
+  void _resetEffects() {
+    _slowMoTimer = 0.0;
+    _armorTimer = 0.0;
+    _doubleScoreTimer = 0.0;
+    _magnetTimer = 0.0;
+    _swiftTimer = 0.0;
+    _hasSafetyNet = false;
+    slowMoProgressNotifier.value = 0.0;
+    armorProgressNotifier.value = 0.0;
+    activeEffectsNotifier.value = const [];
+  }
+
+  void _syncActiveEffects() {
+    final active = <ActiveEffectStatus>[];
+    if (_slowMoTimer > 0) {
+      active.add(
+        ActiveEffectStatus(
+          id: 'slow_motion',
+          icon: Icons.timelapse_rounded,
+          color: GameConstants.slowMoItemColor,
+          progress: _slowMoTimer / GameConstants.slowMotionDuration,
+        ),
+      );
+    }
+    if (_armorTimer > 0) {
+      active.add(
+        ActiveEffectStatus(
+          id: 'armor',
+          icon: Icons.shield_rounded,
+          color: GameConstants.armorItemColor,
+          progress: _armorTimer / GameConstants.armorDuration,
+        ),
+      );
+    }
+    if (_doubleScoreTimer > 0) {
+      active.add(
+        ActiveEffectStatus(
+          id: 'double_score',
+          icon: Icons.looks_two_rounded,
+          color: GameConstants.doubleScoreItemColor,
+          progress: _doubleScoreTimer / GameConstants.doubleScoreDuration,
+        ),
+      );
+    }
+    if (_magnetTimer > 0) {
+      active.add(
+        ActiveEffectStatus(
+          id: 'magnet',
+          icon: Icons.podcasts_rounded,
+          color: GameConstants.magnetItemColor,
+          progress: _magnetTimer / GameConstants.magnetDuration,
+        ),
+      );
+    }
+    if (_swiftTimer > 0) {
+      active.add(
+        ActiveEffectStatus(
+          id: 'swift',
+          icon: Icons.bolt_rounded,
+          color: GameConstants.swiftItemColor,
+          progress: _swiftTimer / GameConstants.swiftDuration,
+        ),
+      );
+    }
+    if (_hasSafetyNet) {
+      active.add(
+        const ActiveEffectStatus(
+          id: 'safety_net',
+          icon: Icons.keyboard_double_arrow_up_rounded,
+          color: GameConstants.safetyNetItemColor,
+          progress: 1.0,
+          isOneShot: true,
+        ),
+      );
+    }
+    activeEffectsNotifier.value = active;
   }
 
   /// Called when the ball drops below the bottom of the screen.
@@ -498,10 +720,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     _leftPressed = false;
     _rightPressed = false;
     ball.moveDirection = 0.0;
-    _slowMoTimer = 0.0;
-    _armorTimer = 0.0;
-    slowMoProgressNotifier.value = 0.0;
-    armorProgressNotifier.value = 0.0;
+    _resetEffects();
 
     final finalScore = scoreNotifier.value;
     final currentBest = storageService.getBestScore();

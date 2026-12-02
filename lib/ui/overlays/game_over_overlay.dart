@@ -16,7 +16,6 @@ class GameOverOverlay extends StatelessWidget {
     return PopupModal(
       title: 'GAME OVER',
       accentColor: GameConstants.hazardPlatformColor,
-      icon: Icons.bolt_rounded,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

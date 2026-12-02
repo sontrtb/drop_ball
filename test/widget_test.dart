@@ -1,6 +1,7 @@
 import 'package:drop_ball/core/constants/game_constants.dart';
 import 'package:drop_ball/core/services/sound_service.dart';
 import 'package:drop_ball/core/services/storage_service.dart';
+import 'package:drop_ball/game/components/items/item_component.dart';
 import 'package:drop_ball/game/components/items/item_effect.dart';
 import 'package:drop_ball/game/components/platform_component.dart';
 import 'package:drop_ball/game/drop_ball_game.dart';
@@ -96,6 +97,94 @@ void main() {
     expect(game.state, GameState.gameOver);
   });
 
+  test('New power-ups: Double Score, Bonus Gem, Safety Net, Purify, Magnet, Swift, and Heart canSpawn', () async {
+    final storage = StorageService();
+    await storage.init();
+    final sound = SoundService(storage);
+    final game = DropBallGame(storageService: storage, soundService: sound);
+
+    game.onGameResize(Vector2(400, 800));
+    await game.onLoad();
+    game.startGame();
+
+    // Heart canSpawn is true below maxLives, false at maxLives
+    const heart = HeartItemEffect();
+    expect(heart.canSpawn(game), isTrue);
+    game.gainLife(GameConstants.maxLives);
+    expect(heart.canSpawn(game), isFalse);
+
+    // Double Score doubles floor increments
+    const doubleScore = DoubleScoreItemEffect();
+    doubleScore.apply(game);
+    expect(game.isDoubleScoreActive, isTrue);
+    game.incrementScore(1);
+    expect(game.scoreNotifier.value, 2);
+
+    // Bonus Gem grants fixed +5 floors
+    const bonusGem = BonusGemItemEffect();
+    bonusGem.apply(game);
+    expect(game.scoreNotifier.value, 2 + GameConstants.bonusGemScore);
+
+    // Safety Net: canSpawn false when armed, saves ball once from bottom boundary
+    const safetyNet = SafetyNetItemEffect();
+    expect(safetyNet.canSpawn(game), isTrue);
+    safetyNet.apply(game);
+    expect(game.hasSafetyNet, isTrue);
+    expect(safetyNet.canSpawn(game), isFalse);
+
+    final livesBeforeFall = game.livesNotifier.value;
+    game.ball.resetState(Vector2(200, 795));
+    game.ball.velocityY = 200.0;
+    game.ball.update(0.016);
+    expect(game.hasSafetyNet, isFalse);
+    expect(game.livesNotifier.value, livesBeforeFall);
+    expect(game.ball.velocityY, lessThan(0));
+
+    // Purify converts all mounted hazard platforms into normal platforms
+    const purify = PurifyItemEffect();
+    final hazard = PlatformComponent(
+      position: Vector2(120, 420),
+      size: Vector2(90, GameConstants.platformHeight),
+      type: PlatformType.hazard,
+    );
+    await game.add(hazard);
+    game.update(0.0);
+    expect(purify.canSpawn(game), isTrue);
+    purify.apply(game);
+    expect(hazard.isHazard, isFalse);
+
+    // Magnet pulls nearby items toward the ball
+    const magnet = MagnetItemEffect();
+    magnet.apply(game);
+    expect(game.isMagnetActive, isTrue);
+    game.ball.resetState(Vector2(200, 300));
+    final item = ItemComponent(
+      effect: bonusGem,
+      position: Vector2(280, 300),
+    );
+    await game.add(item);
+    game.update(0.0);
+    final distBefore = (item.position - game.ball.position).length;
+    item.update(0.1);
+    final distAfter = (item.position - game.ball.position).length;
+    expect(distAfter, lessThan(distBefore));
+
+    // Swift increases horizontal steering speed
+    game.ball.resetState(Vector2(200, 300));
+    game.setRightPressed(true);
+    game.ball.update(0.1);
+    final normalDx = game.ball.position.x - 200;
+
+    const swift = SwiftItemEffect();
+    swift.apply(game);
+    expect(game.isSwiftActive, isTrue);
+    game.ball.resetState(Vector2(200, 300));
+    game.ball.update(0.1);
+    final swiftDx = game.ball.position.x - 200;
+    expect(swiftDx, greaterThan(normalDx));
+    game.setRightPressed(false);
+  });
+
   testWidgets('Home, HUD, and Sound toggle UI flow', (WidgetTester tester) async {
     final storage = StorageService();
     await storage.init();
@@ -143,17 +232,25 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('pause_button')), findsOneWidget);
 
-    // Activate both Slow-Mo and Armor simultaneously -> no layout overflow
+    // Activate multiple effects simultaneously -> no layout overflow
     expect(find.byIcon(Icons.timelapse_rounded), findsNothing);
     expect(find.byIcon(Icons.shield_rounded), findsNothing);
 
     final hudWidget = tester.widget<HudOverlay>(find.byType(HudOverlay));
     hudWidget.game.activateSlowMotion(GameConstants.slowMotionDuration);
     hudWidget.game.activateArmor(GameConstants.armorDuration);
+    hudWidget.game.activateDoubleScore(GameConstants.doubleScoreDuration);
+    hudWidget.game.activateMagnet(GameConstants.magnetDuration);
+    hudWidget.game.activateSwift(GameConstants.swiftDuration);
+    hudWidget.game.activateSafetyNet();
     await tester.pump();
 
     expect(find.byIcon(Icons.timelapse_rounded), findsOneWidget);
     expect(find.byIcon(Icons.shield_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.looks_two_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.podcasts_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.bolt_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_double_arrow_up_rounded), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Hold left control zone while Game Over occurs -> must not throw setState after dispose
