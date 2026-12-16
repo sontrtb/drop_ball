@@ -24,6 +24,58 @@ class FloatingTextComponent extends PositionComponent
   final double duration;
 
   double _elapsed = 0.0;
+  TextPainter? _textPainter;
+  Offset _paintOffset = Offset.zero;
+  Rect _layerRect = Rect.zero;
+  final Paint _fadePaint = Paint();
+
+  TextPainter _ensurePainter() {
+    final existing = _textPainter;
+    if (existing != null) return existing;
+
+    final style = TextStyle(
+      fontFamily: GameConstants.fontFamily,
+      fontSize: 13,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0.8,
+      color: color,
+      shadows: [
+        Shadow(
+          color: Colors.black.withValues(alpha: 0.75),
+          blurRadius: 4,
+          offset: const Offset(0, 1),
+        ),
+      ],
+    );
+
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    _paintOffset = Offset(-painter.width / 2, -painter.height / 2);
+    _layerRect = Rect.fromLTWH(
+      _paintOffset.dx,
+      _paintOffset.dy,
+      painter.width,
+      painter.height,
+    ).inflate(8.0);
+    _textPainter = painter;
+    return painter;
+  }
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad();
+    _ensurePainter();
+  }
+
+  @override
+  void onRemove() {
+    _textPainter?.dispose();
+    _textPainter = null;
+    super.onRemove();
+  }
 
   @override
   void update(double dt) {
@@ -41,32 +93,17 @@ class FloatingTextComponent extends PositionComponent
   @override
   void render(Canvas canvas) {
     super.render(canvas);
+    final painter = _ensurePainter();
     final progress = (_elapsed / duration).clamp(0.0, 1.0);
     final opacity = (1.0 - progress * progress).clamp(0.0, 1.0);
 
-    final style = TextStyle(
-      fontFamily: GameConstants.fontFamily,
-      fontSize: 13,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 0.8,
-      color: color.withValues(alpha: opacity),
-      shadows: [
-        Shadow(
-          color: Colors.black.withValues(alpha: 0.75 * opacity),
-          blurRadius: 4,
-          offset: const Offset(0, 1),
-        ),
-      ],
-    );
-
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    painter.paint(
-      canvas,
-      Offset(-painter.width / 2, -painter.height / 2),
-    );
+    if (opacity < 0.99) {
+      _fadePaint.color = Colors.white.withValues(alpha: opacity);
+      canvas.saveLayer(_layerRect, _fadePaint);
+      painter.paint(canvas, _paintOffset);
+      canvas.restore();
+    } else {
+      painter.paint(canvas, _paintOffset);
+    }
   }
 }

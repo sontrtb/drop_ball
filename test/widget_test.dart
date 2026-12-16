@@ -1,4 +1,5 @@
 import 'package:drop_ball/core/constants/game_constants.dart';
+import 'package:drop_ball/core/models/saved_game_state.dart';
 import 'package:drop_ball/core/services/ad_service.dart';
 import 'package:drop_ball/core/services/sound_service.dart';
 import 'package:drop_ball/core/services/storage_service.dart';
@@ -467,5 +468,222 @@ void main() {
     expect(find.byType(HudOverlay), findsOneWidget);
     final resumedHud = tester.widget<HudOverlay>(find.byType(HudOverlay));
     expect(resumedHud.game.scoreNotifier.value, 25);
+  });
+
+  test('Swept collision prevents ball tunneling at max speed and lag spikes', () async {
+    final storage = StorageService();
+    await storage.init();
+    final sound = SoundService(storage);
+    final adService = _FakeAdService();
+
+    await storage.saveGameState(
+      const SavedGameState(
+        score: 0,
+        lives: GameConstants.initialLives,
+        baseScrollSpeed: GameConstants.maxScrollSpeed,
+        distanceSinceLastSpawn: 0.0,
+        consecutiveHazards: 0,
+        slowMoTimer: 0.0,
+        armorTimer: 0.0,
+        doubleScoreTimer: 0.0,
+        magnetTimer: 0.0,
+        swiftTimer: 0.0,
+        hasSafetyNet: false,
+        ballX: 200.0,
+        ballY: 386.0,
+        ballVelocityY: GameConstants.maxFallSpeed,
+        ballInvulnerableTimer: 0.0,
+        screenWidth: 400.0,
+        screenHeight: 800.0,
+        platforms: [
+          SavedPlatform(
+            x: 140.0,
+            y: 400.0,
+            width: 120.0,
+            height: GameConstants.platformHeight,
+            isHazard: false,
+            isScored: false,
+          ),
+        ],
+        items: [],
+      ),
+    );
+
+    final game = DropBallGame(
+      storageService: storage,
+      soundService: sound,
+      adService: adService,
+    );
+    game.onGameResize(Vector2(400, 800));
+    await game.onLoad();
+    game.resumeGame();
+    game.update(0.0);
+
+    final platform = game.children.whereType<PlatformComponent>().single;
+
+    // 50ms lag spike at maxFallSpeed + maxScrollSpeed (~49.5px relative travel)
+    game.update(0.05);
+
+    expect(game.ball.position.y, lessThan(platform.position.y));
+    expect(game.ball.velocityY, lessThan(0.0));
+    expect(platform.isScored, isFalse);
+    expect(game.scoreNotifier.value, 0);
+  });
+
+  test('Settled ball rides fast-scrolling platform across laggy frames and drops off edge', () async {
+    final storage = StorageService();
+    await storage.init();
+    final sound = SoundService(storage);
+    final adService = _FakeAdService();
+
+    await storage.saveGameState(
+      SavedGameState(
+        score: 0,
+        lives: GameConstants.initialLives,
+        baseScrollSpeed: GameConstants.maxScrollSpeed,
+        distanceSinceLastSpawn: 0.0,
+        consecutiveHazards: 0,
+        slowMoTimer: 0.0,
+        armorTimer: 0.0,
+        doubleScoreTimer: 0.0,
+        magnetTimer: 0.0,
+        swiftTimer: 0.0,
+        hasSafetyNet: false,
+        ballX: 200.0,
+        ballY: 500.0 - GameConstants.ballRadius,
+        ballVelocityY: 0.0,
+        ballInvulnerableTimer: 0.0,
+        screenWidth: 400.0,
+        screenHeight: 800.0,
+        platforms: const [
+          SavedPlatform(
+            x: 140.0,
+            y: 500.0,
+            width: 120.0,
+            height: GameConstants.platformHeight,
+            isHazard: false,
+            isScored: false,
+          ),
+        ],
+        items: const [],
+      ),
+    );
+
+    final game = DropBallGame(
+      storageService: storage,
+      soundService: sound,
+      adService: adService,
+    );
+    game.onGameResize(Vector2(400, 800));
+    await game.onLoad();
+    game.resumeGame();
+    game.update(0.0);
+
+    final platform = game.children.whereType<PlatformComponent>().first;
+
+    // Ride platform across 50ms frames and unclamped 120ms spikes (clamped to 50ms)
+    for (var i = 0; i < 4; i++) {
+      game.update(0.05);
+      expect(
+        game.ball.position.y,
+        closeTo(platform.position.y - game.ball.radius, 1e-6),
+      );
+      expect(platform.isScored, isFalse);
+    }
+    for (var i = 0; i < 3; i++) {
+      game.update(0.12);
+      expect(
+        game.ball.position.y,
+        closeTo(platform.position.y - game.ball.radius, 1e-6),
+      );
+      expect(platform.isScored, isFalse);
+    }
+
+    // Steer off the right edge of the platform -> should fall cleanly
+    game.setRightPressed(true);
+    for (var i = 0; i < 20; i++) {
+      game.update(0.016);
+    }
+    game.setRightPressed(false);
+
+    expect(game.ball.position.x, greaterThan(platform.position.x + platform.size.x));
+    expect(game.ball.velocityY, greaterThan(0.0));
+    expect(game.ball.position.y, greaterThan(platform.position.y + platform.size.y));
+  });
+
+  test('Ball moving upward from underneath passes through platform one-way', () async {
+    final storage = StorageService();
+    await storage.init();
+    final sound = SoundService(storage);
+    final adService = _FakeAdService();
+
+    await storage.saveGameState(
+      const SavedGameState(
+        score: 0,
+        lives: GameConstants.initialLives,
+        baseScrollSpeed: GameConstants.initialScrollSpeed,
+        distanceSinceLastSpawn: 0.0,
+        consecutiveHazards: 0,
+        slowMoTimer: 0.0,
+        armorTimer: 0.0,
+        doubleScoreTimer: 0.0,
+        magnetTimer: 0.0,
+        swiftTimer: 0.0,
+        hasSafetyNet: false,
+        ballX: 200.0,
+        ballY: 430.0,
+        ballVelocityY: -500.0,
+        ballInvulnerableTimer: 0.0,
+        screenWidth: 400.0,
+        screenHeight: 800.0,
+        platforms: [
+          SavedPlatform(
+            x: 140.0,
+            y: 400.0,
+            width: 120.0,
+            height: GameConstants.platformHeight,
+            isHazard: false,
+            isScored: false,
+          ),
+        ],
+        items: [],
+      ),
+    );
+
+    final game = DropBallGame(
+      storageService: storage,
+      soundService: sound,
+      adService: adService,
+    );
+    game.onGameResize(Vector2(400, 800));
+    await game.onLoad();
+    game.resumeGame();
+    game.update(0.0);
+
+    final platform = game.children.whereType<PlatformComponent>().first;
+
+    for (var i = 0; i < 10; i++) {
+      game.update(0.016);
+      expect(game.ball.velocityY, lessThan(0.0));
+    }
+    expect(game.ball.position.y + game.ball.radius, lessThan(platform.position.y));
+  });
+
+  test('SoundService keeps bounded player pool and disposes cleanly', () async {
+    final storage = StorageService();
+    await storage.init();
+    final sound = SoundService(storage);
+    await sound.init();
+
+    for (var i = 0; i < 100; i++) {
+      sound.playBounce();
+      sound.playPickup();
+    }
+    await Future<void>.delayed(Duration.zero);
+
+    expect(sound.pooledPlayerCount, lessThanOrEqualTo(7));
+
+    await sound.dispose();
+    expect(sound.pooledPlayerCount, 0);
   });
 }

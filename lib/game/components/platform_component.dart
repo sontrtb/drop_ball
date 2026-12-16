@@ -15,7 +15,8 @@ class PlatformComponent extends PositionComponent
     required Vector2 size,
     this.type = PlatformType.normal,
     this.isScored = false,
-  }) : super(
+  }) : _previousY = position.y,
+       super(
          position: position,
          size: size,
          anchor: Anchor.topLeft,
@@ -23,6 +24,9 @@ class PlatformComponent extends PositionComponent
 
   PlatformType type;
   bool isScored;
+  double _previousY;
+
+  double get previousY => _previousY;
 
   late final RRect _bodyRRect;
   late final RRect _highlightRRect;
@@ -97,6 +101,7 @@ class PlatformComponent extends PositionComponent
     super.update(dt);
     if (!game.isPlaying) return;
 
+    _previousY = position.y;
     position.y -= game.effectiveScrollSpeed * dt;
 
     // Score a point when the ball passes below this platform floor

@@ -97,7 +97,8 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   late final CeilingHazardComponent ceilingHazard;
   late final SafetyNetComponent safetyNet;
 
-  static const double _autoSaveIntervalSeconds = 1.5;
+  static const double _autoSaveIntervalSeconds = 5.0;
+  static const double _effectsHudSyncInterval = 0.066;
 
   double _baseScrollSpeed = GameConstants.initialScrollSpeed;
   double _slowMoTimer = 0.0;
@@ -109,6 +110,8 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
   double _distanceSinceLastSpawn = 0.0;
   int _consecutiveHazards = 0;
   double _autoSaveTimer = 0.0;
+  double _effectsHudSyncTimer = 0.0;
+  bool _isSaving = false;
 
   bool _leftPressed = false;
   bool _rightPressed = false;
@@ -234,6 +237,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     _distanceSinceLastSpawn = 0.0;
     _consecutiveHazards = 0;
     _autoSaveTimer = 0.0;
+    _effectsHudSyncTimer = 0.0;
     _leftPressed = false;
     _rightPressed = false;
     ball.moveDirection = 0.0;
@@ -360,61 +364,67 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
 
   /// Snapshots and persists the current active or paused session.
   Future<void> saveCurrentGame() async {
+    if (_isSaving) return;
     if (_state != GameState.playing && _state != GameState.paused) return;
     if (livesNotifier.value <= 0 || size.x <= 0 || size.y <= 0) return;
 
-    final platforms = children
-        .whereType<PlatformComponent>()
-        .where((p) => !p.isRemoving)
-        .map(
-          (p) => SavedPlatform(
-            x: p.position.x,
-            y: p.position.y,
-            width: p.size.x,
-            height: p.size.y,
-            isHazard: p.isHazard,
-            isScored: p.isScored,
-          ),
-        )
-        .toList();
+    _isSaving = true;
+    try {
+      final platforms = children
+          .whereType<PlatformComponent>()
+          .where((p) => !p.isRemoving)
+          .map(
+            (p) => SavedPlatform(
+              x: p.position.x,
+              y: p.position.y,
+              width: p.size.x,
+              height: p.size.y,
+              isHazard: p.isHazard,
+              isScored: p.isScored,
+            ),
+          )
+          .toList();
 
-    final items = children
-        .whereType<ItemComponent>()
-        .where((i) => !i.isRemoving)
-        .map(
-          (i) => SavedItem(
-            effectId: i.effect.id,
-            x: i.position.x,
-            y: i.position.y,
-          ),
-        )
-        .toList();
+      final items = children
+          .whereType<ItemComponent>()
+          .where((i) => !i.isRemoving)
+          .map(
+            (i) => SavedItem(
+              effectId: i.effect.id,
+              x: i.position.x,
+              y: i.position.y,
+            ),
+          )
+          .toList();
 
-    final snapshot = SavedGameState(
-      score: scoreNotifier.value,
-      lives: livesNotifier.value,
-      baseScrollSpeed: _baseScrollSpeed,
-      distanceSinceLastSpawn: _distanceSinceLastSpawn,
-      consecutiveHazards: _consecutiveHazards,
-      slowMoTimer: _slowMoTimer,
-      armorTimer: _armorTimer,
-      doubleScoreTimer: _doubleScoreTimer,
-      magnetTimer: _magnetTimer,
-      swiftTimer: _swiftTimer,
-      hasSafetyNet: _hasSafetyNet,
-      ballX: ball.position.x,
-      ballY: ball.position.y,
-      ballVelocityY: ball.velocityY,
-      ballInvulnerableTimer: ball.invulnerableTimer,
-      screenWidth: size.x,
-      screenHeight: size.y,
-      platforms: platforms,
-      items: items,
-    );
+      final snapshot = SavedGameState(
+        score: scoreNotifier.value,
+        lives: livesNotifier.value,
+        baseScrollSpeed: _baseScrollSpeed,
+        distanceSinceLastSpawn: _distanceSinceLastSpawn,
+        consecutiveHazards: _consecutiveHazards,
+        slowMoTimer: _slowMoTimer,
+        armorTimer: _armorTimer,
+        doubleScoreTimer: _doubleScoreTimer,
+        magnetTimer: _magnetTimer,
+        swiftTimer: _swiftTimer,
+        hasSafetyNet: _hasSafetyNet,
+        ballX: ball.position.x,
+        ballY: ball.position.y,
+        ballVelocityY: ball.velocityY,
+        ballInvulnerableTimer: ball.invulnerableTimer,
+        screenWidth: size.x,
+        screenHeight: size.y,
+        platforms: platforms,
+        items: items,
+      );
 
-    hasSavedGameNotifier.value = true;
-    savedScoreNotifier.value = snapshot.score;
-    await storageService.saveGameState(snapshot);
+      hasSavedGameNotifier.value = true;
+      savedScoreNotifier.value = snapshot.score;
+      await storageService.saveGameState(snapshot);
+    } finally {
+      _isSaving = false;
+    }
   }
 
   /// Deletes any persisted in-progress session.
@@ -590,64 +600,102 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
 
   @override
   void update(double dt) {
-    super.update(dt);
+    final clampedDt = dt.clamp(0.0, GameConstants.maxUpdateDt);
+    super.update(clampedDt);
     if (!isPlaying) return;
 
     // Gradually increase game speed over time
     _baseScrollSpeed = min(
       GameConstants.maxScrollSpeed,
-      _baseScrollSpeed + GameConstants.scrollAccelerationPerSecond * dt,
+      _baseScrollSpeed + GameConstants.scrollAccelerationPerSecond * clampedDt,
     );
 
-    // Update active timed effects
-    var effectsChanged = false;
+    // Update active timed effects and throttle HUD rebuilds to ~15 Hz
+    var effectExpired = false;
+    var anyTimedActive = false;
+
     if (_slowMoTimer > 0) {
-      _slowMoTimer = max(0.0, _slowMoTimer - dt);
-      slowMoProgressNotifier.value =
-          _slowMoTimer / GameConstants.slowMotionDuration;
-      effectsChanged = true;
+      _slowMoTimer = max(0.0, _slowMoTimer - clampedDt);
+      if (_slowMoTimer == 0.0) {
+        slowMoProgressNotifier.value = 0.0;
+        effectExpired = true;
+      } else {
+        anyTimedActive = true;
+      }
     } else if (slowMoProgressNotifier.value != 0.0) {
       slowMoProgressNotifier.value = 0.0;
-      effectsChanged = true;
+      effectExpired = true;
     }
 
     if (_armorTimer > 0) {
-      _armorTimer = max(0.0, _armorTimer - dt);
-      armorProgressNotifier.value = _armorTimer / GameConstants.armorDuration;
-      effectsChanged = true;
+      _armorTimer = max(0.0, _armorTimer - clampedDt);
+      if (_armorTimer == 0.0) {
+        armorProgressNotifier.value = 0.0;
+        effectExpired = true;
+      } else {
+        anyTimedActive = true;
+      }
     } else if (armorProgressNotifier.value != 0.0) {
       armorProgressNotifier.value = 0.0;
-      effectsChanged = true;
+      effectExpired = true;
     }
 
     if (_doubleScoreTimer > 0) {
-      _doubleScoreTimer = max(0.0, _doubleScoreTimer - dt);
-      effectsChanged = true;
+      _doubleScoreTimer = max(0.0, _doubleScoreTimer - clampedDt);
+      if (_doubleScoreTimer == 0.0) {
+        effectExpired = true;
+      } else {
+        anyTimedActive = true;
+      }
     }
 
     if (_magnetTimer > 0) {
-      _magnetTimer = max(0.0, _magnetTimer - dt);
-      effectsChanged = true;
+      _magnetTimer = max(0.0, _magnetTimer - clampedDt);
+      if (_magnetTimer == 0.0) {
+        effectExpired = true;
+      } else {
+        anyTimedActive = true;
+      }
     }
 
     if (_swiftTimer > 0) {
-      _swiftTimer = max(0.0, _swiftTimer - dt);
-      effectsChanged = true;
+      _swiftTimer = max(0.0, _swiftTimer - clampedDt);
+      if (_swiftTimer == 0.0) {
+        effectExpired = true;
+      } else {
+        anyTimedActive = true;
+      }
     }
 
-    if (effectsChanged) {
+    if (anyTimedActive) {
+      _effectsHudSyncTimer += clampedDt;
+    } else {
+      _effectsHudSyncTimer = 0.0;
+    }
+
+    if (effectExpired ||
+        (anyTimedActive && _effectsHudSyncTimer >= _effectsHudSyncInterval)) {
+      _effectsHudSyncTimer = 0.0;
+      if (_slowMoTimer > 0) {
+        slowMoProgressNotifier.value =
+            _slowMoTimer / GameConstants.slowMotionDuration;
+      }
+      if (_armorTimer > 0) {
+        armorProgressNotifier.value =
+            _armorTimer / GameConstants.armorDuration;
+      }
       _syncActiveEffects();
     }
 
     // Track upward travel to spawn new platforms at fixed intervals
-    _distanceSinceLastSpawn += effectiveScrollSpeed * dt;
+    _distanceSinceLastSpawn += effectiveScrollSpeed * clampedDt;
     while (_distanceSinceLastSpawn >= GameConstants.verticalPlatformSpacing) {
       _distanceSinceLastSpawn -= GameConstants.verticalPlatformSpacing;
       _spawnPlatformAt(size.y + GameConstants.platformHeight);
     }
 
     // Periodically auto-save so force-closing the app preserves progress
-    _autoSaveTimer += dt;
+    _autoSaveTimer += clampedDt;
     if (_autoSaveTimer >= _autoSaveIntervalSeconds) {
       _autoSaveTimer = 0.0;
       unawaited(saveCurrentGame());
@@ -794,6 +842,7 @@ class DropBallGame extends FlameGame with HasCollisionDetection {
     _magnetTimer = 0.0;
     _swiftTimer = 0.0;
     _hasSafetyNet = false;
+    _effectsHudSyncTimer = 0.0;
     slowMoProgressNotifier.value = 0.0;
     armorProgressNotifier.value = 0.0;
     activeEffectsNotifier.value = const [];

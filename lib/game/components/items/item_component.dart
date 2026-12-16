@@ -30,14 +30,24 @@ class ItemComponent extends PositionComponent
   Sprite? _sprite;
   late final Paint _glowPaint;
   late final Paint _fallbackOrbPaint;
+  final Vector2 _renderPosition = Vector2.zero();
+  late final Vector2 _renderSize = Vector2.all(radius * 2.5);
+  final Vector2 _toBall = Vector2.zero();
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
 
+    final glowRadius = radius * 1.75;
     _glowPaint = Paint()
-      ..color = effect.primaryColor.withValues(alpha: 0.34)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9);
+      ..shader = RadialGradient(
+        colors: [
+          effect.primaryColor.withValues(alpha: 0.42),
+          effect.primaryColor.withValues(alpha: 0.14),
+          effect.primaryColor.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(Rect.fromCircle(center: Offset.zero, radius: glowRadius));
 
     _fallbackOrbPaint = Paint()
       ..color = effect.primaryColor
@@ -79,11 +89,13 @@ class ItemComponent extends PositionComponent
     _bobTimer += dt * 4.2;
 
     if (game.isMagnetActive) {
-      final toBall = game.ball.position - position;
-      final dist = toBall.length;
+      _toBall
+        ..setFrom(game.ball.position)
+        ..sub(position);
+      final dist = _toBall.length;
       if (dist > 1.0 && dist <= GameConstants.magnetRange) {
-        toBall.normalize();
-        position.add(toBall * (GameConstants.magnetPullSpeed * dt));
+        _toBall.scale(GameConstants.magnetPullSpeed * dt / dist);
+        position.add(_toBall);
       } else {
         position.y -= game.effectiveScrollSpeed * dt;
       }
@@ -100,21 +112,25 @@ class ItemComponent extends PositionComponent
   void render(Canvas canvas) {
     super.render(canvas);
     final bobOffset = sin(_bobTimer) * 3.0;
-    final center = Offset(radius, radius + bobOffset);
+    final centerDx = radius;
+    final centerDy = radius + bobOffset;
 
-    canvas.drawCircle(center, radius * 1.25, _glowPaint);
+    canvas.save();
+    canvas.translate(centerDx, centerDy);
+    canvas.drawCircle(Offset.zero, radius * 1.75, _glowPaint);
+    canvas.restore();
 
     final sprite = _sprite;
     if (sprite != null) {
-      final drawSize = radius * 2.5;
+      _renderPosition.setValues(centerDx, centerDy);
       sprite.render(
         canvas,
-        position: Vector2(center.dx, center.dy),
-        size: Vector2.all(drawSize),
+        position: _renderPosition,
+        size: _renderSize,
         anchor: Anchor.center,
       );
     } else {
-      canvas.drawCircle(center, radius, _fallbackOrbPaint);
+      canvas.drawCircle(Offset(centerDx, centerDy), radius, _fallbackOrbPaint);
     }
   }
 }

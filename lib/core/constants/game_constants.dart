@@ -41,6 +41,7 @@ abstract final class GameConstants {
   static const int maxLives = 5;
 
   // Ball physics
+  static const double maxUpdateDt = 0.05;
   static const double ballRadius = 9.0;
   static const double gravity = 1080.0;
   static const double bounceVelocity = -340.0;

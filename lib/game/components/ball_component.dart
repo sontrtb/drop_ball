@@ -28,6 +28,7 @@ class BallComponent extends PositionComponent
   double _squashTimer = 0.0;
   PlatformComponent? _lastBouncePlatform;
   double _bounceAmplitude = 0.0;
+  bool _handledPlatformThisFrame = false;
 
   final Queue<Vector2> _trailPositions = ListQueue<Vector2>(8);
   double _trailSampleTimer = 0.0;
@@ -52,8 +53,14 @@ class BallComponent extends PositionComponent
       ..style = PaintingStyle.fill;
 
     _glowPaint = Paint()
-      ..color = GameConstants.ballGlowColor
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
+      ..shader = RadialGradient(
+        colors: [
+          GameConstants.ballGlowColor,
+          GameConstants.ballGlowColor.withValues(alpha: 0.22),
+          GameConstants.ballGlowColor.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(Rect.fromCircle(center: Offset.zero, radius: radius * 1.85));
 
     _corePaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.75)
@@ -87,6 +94,7 @@ class BallComponent extends PositionComponent
     _squashTimer = 0.0;
     _lastBouncePlatform = null;
     _bounceAmplitude = 0.0;
+    _handledPlatformThisFrame = false;
     _trailPositions.clear();
     _invulnerableTimer = withInvulnerability
         ? GameConstants.respawnInvulnerabilityDuration
@@ -104,6 +112,7 @@ class BallComponent extends PositionComponent
     _squashTimer = 0.0;
     _lastBouncePlatform = null;
     _bounceAmplitude = 0.0;
+    _handledPlatformThisFrame = false;
     _trailPositions.clear();
     _invulnerableTimer = invulnerableTimer;
   }
@@ -117,12 +126,17 @@ class BallComponent extends PositionComponent
     super.update(dt);
     if (!game.isPlaying) return;
 
+    _handledPlatformThisFrame = false;
+
     if (_invulnerableTimer > 0) {
       _invulnerableTimer = max(0.0, _invulnerableTimer - dt);
     }
     if (_squashTimer > 0) {
       _squashTimer = max(0.0, _squashTimer - dt * 6.0);
     }
+
+    final prevX = position.x;
+    final prevY = position.y;
 
     // Ball speed (horizontal & vertical physics) remains unaffected by slow motion,
     // while Swift boosts horizontal steering and softens max fall speed.
@@ -144,6 +158,9 @@ class BallComponent extends PositionComponent
     );
     position.y += velocityY * dt;
 
+    // Continuous swept collision against platform top surfaces to prevent tunneling
+    _resolveSweptPlatformCollisions(prevX, prevY);
+
     // Clear platform bounce reference once the ball leaves the platform horizontally or drops past it
     if (_lastBouncePlatform != null) {
       final p = _lastBouncePlatform!;
@@ -158,14 +175,30 @@ class BallComponent extends PositionComponent
       }
     }
 
-    // Sample trail positions for visual polish
+    // Direct ceiling guard so fast upward pushes or lag spikes cannot clip past ceiling
+    if (game.ceilingHazard.isMounted) {
+      final ceilingBottom =
+          game.ceilingHazard.position.y + game.ceilingHazard.size.y;
+      if (position.y - radius <= ceilingBottom) {
+        position.y = ceilingBottom + radius + 2;
+        velocityY = max(velocityY, 120.0);
+        if (!isInvulnerable) {
+          game.handleHazardCollision(respawnNeeded: true);
+        }
+      }
+    }
+
+    // Sample trail positions for visual polish (reuse Vector2 instances)
     _trailSampleTimer += dt;
     if (_trailSampleTimer >= 0.022) {
       _trailSampleTimer = 0.0;
       if (_trailPositions.length >= 6) {
-        _trailPositions.removeFirst();
+        final reused = _trailPositions.removeFirst();
+        reused.setFrom(position);
+        _trailPositions.addLast(reused);
+      } else {
+        _trailPositions.addLast(position.clone());
       }
-      _trailPositions.addLast(position.clone());
     }
 
     // Check bottom boundary (Safety Net saves the ball once before out-of-bounds)
@@ -226,8 +259,58 @@ class BallComponent extends PositionComponent
     _handlePlatformCollision(other);
   }
 
+  void _resolveSweptPlatformCollisions(double prevX, double prevY) {
+    PlatformComponent? bestPlatform;
+    var bestT = double.infinity;
+    var bestY = double.infinity;
+
+    for (final child in game.children) {
+      if (child is! PlatformComponent || child.isRemoving) continue;
+
+      final pPrevTop = child.previousY;
+      final pCurrTop = child.position.y;
+      final prevRel = (prevY + radius) - pPrevTop;
+      final currRel = (position.y + radius) - pCurrTop;
+
+      if (prevRel > 4.0 || currRel < 0.0 || currRel < prevRel - 1e-6) {
+        continue;
+      }
+
+      final double t;
+      if (prevRel <= 0.0) {
+        final denom = currRel - prevRel;
+        t = denom > 1e-6 ? (-prevRel / denom).clamp(0.0, 1.0) : 0.0;
+      } else {
+        t = 0.0;
+      }
+
+      final minX = child.position.x - radius * 0.7;
+      final maxX = child.position.x + child.size.x + radius * 0.7;
+
+      final isRidingThis =
+          child == _lastBouncePlatform && _bounceAmplitude == 0.0;
+      final checkX = isRidingThis
+          ? position.x
+          : prevX + (position.x - prevX) * t;
+      if (checkX < minX || checkX > maxX) {
+        continue;
+      }
+
+      if (t < bestT - 1e-6 || ((t - bestT).abs() <= 1e-6 && pCurrTop < bestY)) {
+        bestT = t;
+        bestY = pCurrTop;
+        bestPlatform = child;
+      }
+    }
+
+    if (bestPlatform != null) {
+      _handledPlatformThisFrame = true;
+      _landOnPlatform(bestPlatform);
+    }
+  }
+
   void _handlePlatformCollision(PositionComponent other) {
-    if (other is! PlatformComponent) return;
+    if (_handledPlatformThisFrame || other is! PlatformComponent) return;
 
     final withinHorizontalBounds =
         position.x >= other.position.x - radius * 0.7 &&
@@ -242,6 +325,10 @@ class BallComponent extends PositionComponent
 
     if (!isLandingOnTop) return;
 
+    _landOnPlatform(other);
+  }
+
+  void _landOnPlatform(PlatformComponent other) {
     if (other.isHazard && !game.isArmorActive && _lastBouncePlatform != other) {
       position.y = other.position.y - radius - 1.0;
       velocityY = -game.effectiveScrollSpeed - 160.0;
@@ -328,7 +415,7 @@ class BallComponent extends PositionComponent
       canvas.scale(1.0 + s, 1.0 - s);
     }
 
-    canvas.drawCircle(Offset.zero, radius * 1.25, _glowPaint);
+    canvas.drawCircle(Offset.zero, radius * 1.85, _glowPaint);
     canvas.drawCircle(Offset.zero, radius, _ballPaint);
     canvas.drawCircle(
       Offset(-radius * 0.28, -radius * 0.28),
